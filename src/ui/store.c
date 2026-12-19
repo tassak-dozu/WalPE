@@ -291,6 +291,11 @@ GList *walpe_store_scan (const char *dirpath)
                     if (gp) {
                         g_free (e->preview);
                         e->preview = gp;
+                        struct stat gpst;
+                        if (stat (gp, &gpst) == 0) {
+                            e->preview_mtime = (gint64) gpst.st_mtime;
+                            e->preview_size = (gint64) gpst.st_size;
+                        }
                     }
                 }
                 JsonObject *general = wpj_obj (o, "general");
@@ -490,7 +495,7 @@ char *walpe_store_import_file (const char *src_abs, const char *dest_dir, GError
         g_free (esc);
         GError *e2 = NULL;
         if (!g_file_set_contents (pjp, pj, -1, &e2)) {
-            if (e2 && !*err)
+            if (e2 && err && !*err)
                 *err = e2;
             else if (e2)
                 g_error_free (e2);

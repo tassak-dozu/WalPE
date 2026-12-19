@@ -1977,8 +1977,19 @@ static void mem_snapshot (ProfThread *T)
             glGetTexLevelParameteriv (GL_TEXTURE_2D, lv, GL_TEXTURE_INTERNAL_FORMAT, &f);
             glGetTexLevelParameteriv (GL_TEXTURE_2D, lv, GL_TEXTURE_COMPRESSED, &c);
             if (c) {
-                glGetTexLevelParameteriv (GL_TEXTURE_2D, lv, GL_TEXTURE_COMPRESSED_IMAGE_SIZE, &cs);
-                e.bytes += cs;
+                if (epoxy_is_desktop_gl ()) {
+                    glGetTexLevelParameteriv (GL_TEXTURE_2D, lv, GL_TEXTURE_COMPRESSED_IMAGE_SIZE, &cs);
+                    e.bytes += cs;
+                } else {
+                    gint64 bw = (w + 3) / 4, bh = (h + 3) / 4;
+                    gint64 bpb = (f == GL_COMPRESSED_RGB_S3TC_DXT1_EXT ||
+                                  f == GL_COMPRESSED_RGBA_S3TC_DXT1_EXT ||
+                                  f == GL_COMPRESSED_SRGB_S3TC_DXT1_EXT ||
+                                  f == GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT ||
+                                  f == GL_COMPRESSED_RED_RGTC1 ||
+                                  f == GL_COMPRESSED_RGB8_ETC2) ? 8 : 16;
+                    e.bytes += bw * bh * bpb;
+                }
                 e.compressed = 1;
             } else {
                 e.bytes += (gint64) w * h * mem_fmt_bpp (f);

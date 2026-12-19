@@ -5684,8 +5684,9 @@ GLuint walpe_video_tex_update (WalpeVideoTex *v, int *w, int *h)
         return 0;
     if (vw->pkind && vw->rgb_seq != vw->drawn_seq) {
         /* scenes/effects need an RGBA texture: one GPU pass per new frame */
-        GLint prev_vp[4];
+        GLint prev_vp[4], prev_fbo = 0;
         glGetIntegerv (GL_VIEWPORT, prev_vp);
+        glGetIntegerv (GL_DRAW_FRAMEBUFFER_BINDING, &prev_fbo);
         if (!vw->tex_alloced || vw->tex_w != bw || vw->tex_h != bh) {
             glBindTexture (GL_TEXTURE_2D, vw->tex);
             glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA8, bw, bh, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
@@ -5703,7 +5704,7 @@ GLuint walpe_video_tex_update (WalpeVideoTex *v, int *w, int *h)
         /* row 0 of the FBO = image top (the upload convention): flip y */
         static const float flip[9] = { 1, 0, 0, 0, -1, 0, 0, 0, 1 };
         cv_draw_planes (vw, flip);
-        glBindFramebuffer (GL_FRAMEBUFFER, 0);
+        glBindFramebuffer (GL_FRAMEBUFFER, (GLuint) prev_fbo);
         glViewport (prev_vp[0], prev_vp[1], prev_vp[2], prev_vp[3]); /* lesson 4 */
         vw->rgb_seq = vw->drawn_seq;
     }

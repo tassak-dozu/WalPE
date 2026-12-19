@@ -1327,9 +1327,11 @@ static int sound_extract (const char *src, const char *dst, gboolean (*stop) (gp
         {
             char buf[512];
             ssize_t n;
-            while ((n = read (efd, buf, sizeof buf)) > 0)
-                if (said->len < 2000)
-                    g_string_append_len (said, buf, n);
+            while ((n = read (efd, buf, sizeof buf)) > 0) {
+                g_string_append_len (said, buf, n);
+                if (said->len > 4096)
+                    g_string_erase (said, 0, (gssize) (said->len - 4096));
+            }
         }
         close (efd);
         g_spawn_close_pid (pid);

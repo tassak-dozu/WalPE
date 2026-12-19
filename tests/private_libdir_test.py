@@ -165,7 +165,7 @@ def main() -> int:
                 (duplicate_update.stdout, duplicate_dirs)
             )
 
-        rpath = os.pathsep.join([str(root), duplicate_dirs[0]])
+        rpath = os.pathsep.join([str(root), *duplicate_dirs])
         run(compiler + [
             "-o", str(executable), str(main_source),
             "-L" + str(root), "-Wl,-l:libwalpe-parent.so.1",

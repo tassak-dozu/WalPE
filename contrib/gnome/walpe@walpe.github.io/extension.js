@@ -543,9 +543,14 @@ export default class WalpeExtension extends Extension {
                         throw new Error(`${donors.length} connections are handed out already`);
                     const client = Meta.WaylandClient.new(global.context, launcher);
                     const process = client.spawnv(global.display, [exe, '--wayland-socket-to', '4']);
+                    launcher.close();
                     const donor = {client, running: true};
                     donors.push(donor);
-                    client.connect('client-destroyed', () => donors.splice(donors.indexOf(donor), 1));
+                    client.connect('client-destroyed', () => {
+                        const idx = donors.indexOf(donor);
+                        if (idx >= 0)
+                            donors.splice(idx, 1);
+                    });
                     process.wait_async(null, () => { donor.running = false; });
                     invocation.return_value(null);
                 } catch (e) {

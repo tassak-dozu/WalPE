@@ -149,6 +149,14 @@ void walpe_sigprov_status_json (JsonBuilder *b, const WalpeConfig *cfg)
             sources = rest;
             missing = g_strdup (kwin);
         }
+        const char *gnome = walpe_sig_gnome_trouble ();
+        if (gnome && walpe_pause_rule_has_source (sources, "gnome")) {
+            char *rest = walpe_pause_rule_sources_without (sources, "gnome");
+            g_free (sources);
+            g_free (missing);
+            sources = rest;
+            missing = g_strdup (gnome);
+        }
 #endif
         char *note = walpe_pause_rule_note (r, sources, missing);
         if (!note && r->signal == WALPE_SIG_FULLSCREEN) {

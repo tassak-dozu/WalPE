@@ -137,6 +137,7 @@ build() {
     -Dx11=enabled -Dwayland=enabled \
     -Dvideo=enabled -Dweb=enabled -Daudio=enabled -Dtray=enabled \
     -Dscenescript=$js \
+    -Dstatic_deps=false \
     -Dnative_tuning=generic -Dtests=false
   local part
   for part in "${_walpe_parts[@]}"; do

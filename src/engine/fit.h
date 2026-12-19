@@ -77,12 +77,15 @@ static inline gboolean walpe_fit_matrix (const WalpeFit *f, float iw, float ih, 
     /* both factors positive keeps the picture upright (see walpe_mat3_cover) */
     m[0] = f && f->flip_h ? -sx : sx;
     m[4] = sy;
-    /* When sx (or sy) differs from 1.0, pos_x/pos_y interpolates which part is kept
-     * or where the smaller image sits inside the frame. When sx == 1.0 (e.g. a 16:9
-     * wallpaper on a 16:9 monitor), (sx - 1) would be 0 and the slider would do
-     * nothing, so fall back to direct panning (-1..+1 around centered 0). */
-    m[6] = fabsf (sx - 1.0f) > 0.001f ? (1.0f - 2.0f * px) * (sx - 1.0f) : (2.0f * px - 1.0f);
-    m[7] = fabsf (sy - 1.0f) > 0.001f ? (2.0f * py - 1.0f) * (sy - 1.0f) : (1.0f - 2.0f * py);
+    if (mode == WALPE_FIT_STRETCH) {
+        m[6] = 0.0f;
+        m[7] = 0.0f;
+    } else {
+        /* Continuous across sx == 1 / sy == 1: crops overflow when > 1,
+         * aligns inside the frame when < 1, stays centered at == 1. */
+        m[6] = (1.0f - 2.0f * px) * (sx - 1.0f);
+        m[7] = (2.0f * py - 1.0f) * (sy - 1.0f);
+    }
     if (k)
         *k = fmaxf (kx, ky);
     return sx - fabsf (m[6]) < 0.9999f || sy - fabsf (m[7]) < 0.9999f;

@@ -87,17 +87,29 @@ static int gpustat_main (int argc, char **argv)
         } else if (!strcmp (a, "--no-nvidia-smi")) {
             spawn = FALSE;
         } else if (!strcmp (a, "--sample") && val) {
-            seconds = g_ascii_strtod (val, NULL);
+            char *end = NULL;
+            seconds = g_ascii_strtod (val, &end);
+            if (!*val || !end || *end || !isfinite (seconds) || seconds <= 0.0) {
+                g_printerr ("--sample needs a positive number\n");
+                return 1;
+            }
             i++;
         } else if (!strcmp (a, "--interval") && val) {
-            interval = g_ascii_strtod (val, NULL);
+            char *end = NULL;
+            interval = g_ascii_strtod (val, &end);
+            if (!*val || !end || *end || !isfinite (interval) || interval <= 0.0) {
+                g_printerr ("--interval needs a positive number\n");
+                return 1;
+            }
             i++;
         } else if (!strcmp (a, "--pid") && val) {
-            pid = atoi (val);
-            if (pid <= 0) {
+            char *end = NULL;
+            long p = strtol (val, &end, 10);
+            if (!*val || !end || *end || p <= 0 || p > INT_MAX) {
                 g_printerr ("--pid takes a process id\n");
                 return 1;
             }
+            pid = (int) p;
             i++;
         } else if (!strcmp (a, "--device") && val) {
             device = val;

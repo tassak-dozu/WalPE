@@ -50,6 +50,10 @@ static int wait_fd (int fd, short ev, gint64 deadline)
 static char *request_once (const char *sock, const char *json, int timeout_ms, const char **err)
 {
     gint64 deadline = g_get_monotonic_time () + (gint64) timeout_ms * 1000;
+    if (!sock || strlen (sock) >= sizeof (((struct sockaddr_un *) 0)->sun_path)) {
+        *err = "socket path too long";
+        return NULL;
+    }
     int fd = socket (AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (fd < 0) {
         *err = "socket() failed";

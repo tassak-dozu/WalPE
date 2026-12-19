@@ -233,7 +233,7 @@ static void parse_ctts (SampleTable *t, const guint8 *p, gsize len)
 {
     if (len < 8)
         return;
-    guint32 version = rd32 (p) & 0xff;
+    guint32 version = rd32 (p) >> 24;
     guint32 n = clamp_count (rd32 (p + 4), len, 8, 8);
     g_free (t->cts_counts);
     g_free (t->cts_values);

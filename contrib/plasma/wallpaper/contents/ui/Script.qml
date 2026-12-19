@@ -31,7 +31,7 @@ Item {
     // io.github.walpe.Pointer (it has it only while a wallpaper uses the pointer); "": nowhere
     property string pointerTo: ""
     property int asked: 0
-    readonly property string file: Qt.resolvedUrl("../code/below.js").toString().replace(/^file:\/\//, "")
+    readonly property string file: decodeURIComponent(Qt.resolvedUrl("../code/below.js").toString().replace(/^file:\/\//, ""))
 
     function call(path, iface, member, args, signature, then) {
         DBus.SessionBus.asyncCall({
@@ -44,7 +44,10 @@ Item {
         call("/Scripting", "org.kde.kwin.Scripting", "loadScript",
              [new DBus.string(file), new DBus.string(Shared.name)], "(ss)", (reply) => {
             if (Number(reply.value) < 0) {
-                script.loaded = true;      // the name is taken: another item of this shell has loaded it
+                call("/Scripting", "org.kde.kwin.Scripting", "isScriptLoaded",
+                     [new DBus.string(Shared.name)], "(s)", (chk) => {
+                    script.loaded = Boolean(chk && chk.value);
+                });
                 return;
             }
             // "start" runs every loaded script that is not running yet. Not "run" on the script's

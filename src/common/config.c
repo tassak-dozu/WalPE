@@ -477,10 +477,15 @@ static GMutex save_error_lock;   /* two saving threads must not both free the ol
 
 const char *walpe_config_save_error (void)
 {
+    static _Thread_local char buf[512];
+    gboolean have = FALSE;
     g_mutex_lock (&save_error_lock);
-    const char *e = save_error;
+    if (save_error) {
+        g_strlcpy (buf, save_error, sizeof buf);
+        have = TRUE;
+    }
     g_mutex_unlock (&save_error_lock);
-    return e;
+    return have ? buf : NULL;
 }
 
 guint walpe_config_save_count (void)

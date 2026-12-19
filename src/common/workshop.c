@@ -8,6 +8,9 @@
 #include <errno.h>
 #include <signal.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <sys/prctl.h>
+#endif
 #include <glib/gstdio.h>
 
 /* ---------------------------------------------------------- validation */
@@ -287,6 +290,9 @@ static void child_setup (gpointer user)
 {
     (void) user;
     setpgid (0, 0);
+#ifdef __linux__
+    prctl (PR_SET_PDEATHSIG, SIGKILL);
+#endif
 }
 
 static void set_phase (WalpeWorkshopJob *j, const char *fmt, ...) G_GNUC_PRINTF (2, 3);

@@ -305,6 +305,24 @@ void walpe_gl_tex_totals (int *count, gint64 *bytes, gint64 *comp_bytes)
     }
 }
 
+static gint64 comp_level_bytes (int w, int h, GLint fmt)
+{
+    gint64 bw = (w + 3) / 4, bh = (h + 3) / 4;
+    switch (fmt) {
+    case GL_COMPRESSED_RGB_S3TC_DXT1_EXT:
+    case GL_COMPRESSED_RGBA_S3TC_DXT1_EXT:
+    case GL_COMPRESSED_SRGB_S3TC_DXT1_EXT:
+    case GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT:
+    case GL_COMPRESSED_RED_RGTC1:
+    case GL_COMPRESSED_SIGNED_RED_RGTC1:
+    case GL_COMPRESSED_RGB8_ETC2:
+    case GL_COMPRESSED_SRGB8_ETC2:
+        return bw * bh * 8;
+    default:
+        return bw * bh * 16;
+    }
+}
+
 void walpe_gl_mem_report (const char *tag)
 {
     /* GL has no object enumeration: probe the (small, sequential) name
@@ -335,10 +353,16 @@ void walpe_gl_mem_report (const char *tag)
             glGetTexLevelParameteriv (GL_TEXTURE_2D, lv, GL_TEXTURE_INTERNAL_FORMAT, &f);
             glGetTexLevelParameteriv (GL_TEXTURE_2D, lv, GL_TEXTURE_COMPRESSED, &c);
             if (c) {
-                glGetTexLevelParameteriv (GL_TEXTURE_2D, lv, GL_TEXTURE_COMPRESSED_IMAGE_SIZE, &cs);
-                bytes += cs;
+                gint64 cb = 0;
+                if (epoxy_is_desktop_gl ()) {
+                    glGetTexLevelParameteriv (GL_TEXTURE_2D, lv, GL_TEXTURE_COMPRESSED_IMAGE_SIZE, &cs);
+                    cb = cs;
+                } else {
+                    cb = comp_level_bytes (w, h, f);
+                }
+                bytes += cb;
                 if (lv == 0)
-                    comp += cs;
+                    comp += cb;
             } else {
                 bytes += (gint64) w * h * fmt_bpp (f);
             }

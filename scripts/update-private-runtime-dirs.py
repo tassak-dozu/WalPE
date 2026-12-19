@@ -112,8 +112,8 @@ def main() -> int:
             raise RuntimeError("ELF dependency scan failed: %s" % result.stderr.strip())
 
         directories = sorted({line.strip() for line in result.stdout.splitlines() if line.strip()})
-        if any(":" in directory for directory in directories):
-            raise RuntimeError("a discovered library directory contains ':', which ELF RPATH cannot represent")
+        if any(":" in directory or "," in directory for directory in directories):
+            raise RuntimeError("a discovered library directory contains ':' or ',', which ELF RPATH cannot represent")
 
         manifest = build_path / "private-runtime-dirs.txt"
         old = manifest.read_text().splitlines() if manifest.exists() else []

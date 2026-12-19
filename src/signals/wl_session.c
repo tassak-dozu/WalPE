@@ -163,8 +163,12 @@ static const struct wl_output_listener out_listener = {
 static void ws_output_free (gpointer p)
 {
     WlSessOutput *o = p;
-    if (o->proxy)
-        wl_output_destroy (o->proxy);   /* (release exists from version 3; destroy is always right) */
+    if (o->proxy) {
+        if (o->version >= 3)
+            wl_output_release (o->proxy);
+        else
+            wl_output_destroy (o->proxy);
+    }
     g_free (o->name);
     g_free (o);
 }
@@ -205,7 +209,10 @@ static void reg_global_remove (void *data, struct wl_registry *reg, uint32_t nam
         WsGlobal *g = &g_array_index (s->globals, WsGlobal, i);
         if (g->name != name)
             continue;
-        if (!strcmp (g->interface, "wl_output")) {
+        if (!strcmp (g->interface, "wl_seat") && s->seat) {
+            wl_seat_destroy (s->seat);
+            s->seat = NULL;
+        } else if (!strcmp (g->interface, "wl_output")) {
             for (guint k = 0; k < s->outputs->len; k++) {
                 WlSessOutput *o = s->outputs->pdata[k];
                 if (o->global == name) {
@@ -361,15 +368,25 @@ static int ws_roundtrip_until (struct wl_display *dpy, gint64 end)
             }
             continue;
         }
-        if (wl_display_flush (dpy) < 0 && errno != EAGAIN) {
-            wl_display_cancel_read (dpy);
-            rc = -1;
-            break;
+        gboolean flush_eagain = FALSE;
+        if (wl_display_flush (dpy) < 0) {
+            if (errno == EAGAIN) {
+                flush_eagain = TRUE;
+            } else {
+                wl_display_cancel_read (dpy);
+                rc = -1;
+                break;
+            }
         }
         gint64 left = (end - g_get_monotonic_time ()) / 1000;
-        struct pollfd pfd = { wl_display_get_fd (dpy), POLLIN, 0 };
+        struct pollfd pfd = { wl_display_get_fd (dpy),
+                              (short) (POLLIN | (flush_eagain ? POLLOUT : 0)), 0 };
         int n = left > 0 ? poll (&pfd, 1, (int) MIN (left, 3600 * 1000)) : 0;
         if (n < 0 && errno == EINTR) {
+            wl_display_cancel_read (dpy);
+            continue;
+        }
+        if (n > 0 && (pfd.revents & POLLOUT) && !(pfd.revents & POLLIN)) {
             wl_display_cancel_read (dpy);
             continue;
         }

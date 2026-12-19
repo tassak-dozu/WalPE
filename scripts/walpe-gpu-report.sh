@@ -51,16 +51,16 @@ proc_root=
 sys_root=
 while [ $# -gt 0 ]; do
     case "$1" in
-    --pid) pid=$2; shift ;;
+    --pid) [ $# -ge 2 ] || { echo "missing value for --pid" >&2; exit 2; }; pid=$2; shift ;;
     --pid=*) pid=${1#--pid=} ;;
-    --gpu) gpu=$2; shift ;;
+    --gpu) [ $# -ge 2 ] || { echo "missing value for --gpu" >&2; exit 2; }; gpu=$2; shift ;;
     --gpu=*) gpu=${1#--gpu=} ;;
-    --device) device=$2; shift ;;
+    --device) [ $# -ge 2 ] || { echo "missing value for --device" >&2; exit 2; }; device=$2; shift ;;
     --device=*) device=${1#--device=} ;;
-    --ctl) ctl_opt=$2; shift ;;
+    --ctl) [ $# -ge 2 ] || { echo "missing value for --ctl" >&2; exit 2; }; ctl_opt=$2; shift ;;
     --ctl=*) ctl_opt=${1#--ctl=} ;;
-    --proc-root) proc_root=$2; shift ;;
-    --sys-root) sys_root=$2; shift ;;
+    --proc-root) [ $# -ge 2 ] || { echo "missing value for --proc-root" >&2; exit 2; }; proc_root=$2; shift ;;
+    --sys-root) [ $# -ge 2 ] || { echo "missing value for --sys-root" >&2; exit 2; }; sys_root=$2; shift ;;
     --no-profile) profile=0 ;;
     --baseline) baseline=1 ;;
     -h|--help) sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;

@@ -109,6 +109,8 @@ static struct {
     int wm_desk;             /* the window manager lists the desktop type there: 1 / 0;
                               * -1: not asked since it came (wm_knows_desktop) */
     gboolean desk_hidden_said;   /* the line about a wallpaper behind a desktop window */
+    GSource *xsrc;               /* XEventSource attached to the default GMainContext */
+    Atom a_wm_delete;            /* WM_DELETE_WINDOW for --windowed preview */
 } X;
 
 #define SURF(i) ((X11Surface *) g_ptr_array_index (X.surfs, (i)))
@@ -1221,6 +1223,9 @@ static Window create_desktop_window (const XRect *g, X11WinKind kind)
         XLowerWindow (X.xd, w);
     } else {
         XStoreName (X.xd, w, "walpe (preview)");
+        X.a_wm_delete = XInternAtom (X.xd, "WM_DELETE_WINDOW", False);
+        if (X.a_wm_delete != None)
+            XSetWMProtocols (X.xd, w, &X.a_wm_delete, 1);
         XMapWindow (X.xd, w);
     }
     XFlush (X.xd);
@@ -1646,6 +1651,12 @@ static gboolean xdata_ready (gint fd, GIOCondition cond, gpointer user)
             outputs_changed ();     /* monitors changed? */
         }
 #endif
+        else if (e.type == ClientMessage && X.a_wm_delete != None &&
+                 e.xclient.format == 32 && (Atom) e.xclient.data.l[0] == X.a_wm_delete) {
+            for (guint k = 0; k < X.surfs->len; k++)
+                if (SURF (k)->xid == e.xclient.window && X.ev && X.ev->surface_closed)
+                    X.ev->surface_closed (SURF (k)->user, X.user);
+        }
         else if (e.type == Expose) {
             /* a part of a wallpaper window lost its pixels: its next frame
              * is drawn whatever the content thinks of it (a follower of a
@@ -1720,6 +1731,8 @@ static gboolean xsrc_prepare (GSource *src, gint *timeout)
 {
     (void) src;
     *timeout = -1;
+    if (!X.xd)
+        return FALSE;
     /* GDK (the web module) installs its own I/O error handler when it
      * opens its display. Putting ours back here - every main-loop
      * iteration, i.e. right after GDK did it - costs no request and no
@@ -1731,6 +1744,8 @@ static gboolean xsrc_prepare (GSource *src, gint *timeout)
 static gboolean xsrc_check (GSource *src)
 {
     XEventSource *x = (XEventSource *) src;
+    if (!X.xd)
+        return FALSE;
     return (x->pfd.revents & (G_IO_IN | G_IO_HUP | G_IO_ERR)) != 0 ||
            XEventsQueued (X.xd, QueuedAlready) > 0;
 }
@@ -1751,6 +1766,7 @@ static void x_event_source_add (void)
     g_source_add_poll (&x->src, &x->pfd);
     g_source_set_name (&x->src, "walpe X events");
     g_source_attach (&x->src, NULL);
+    X.xsrc = &x->src;
 }
 
 /* ------------------------------------------------------------- pointer */
@@ -1774,10 +1790,8 @@ static gboolean pointer_on_desktop (Window child)
             return TRUE;
     if (walpe_x11_desk_is_top (child, X.desks, (int) X.n_desks) && wm_knows_desktop ())
         return TRUE;
-    static Window last_w = None;
-    static gboolean last_r = FALSE;
-    if (child == last_w)
-        return last_r;
+    if (!wm_knows_desktop ())
+        return FALSE;
     gboolean desk = FALSE;
     Atom type = XInternAtom (X.xd, "_NET_WM_WINDOW_TYPE", True);
     Atom dt = XInternAtom (X.xd, "_NET_WM_WINDOW_TYPE_DESKTOP", True);
@@ -1791,8 +1805,6 @@ static gboolean pointer_on_desktop (Window child)
             XFree (data);
         }
     }
-    last_w = child;
-    last_r = desk;
     return desk;
 }
 
@@ -2453,6 +2465,35 @@ static void x11_sync (void)
 
 static void x11_close (void)
 {
+    if (X.xsrc) {
+        g_source_destroy (X.xsrc);
+        g_source_unref (X.xsrc);
+        X.xsrc = NULL;
+    }
+    if (X.cover_timer_id) {
+        g_source_remove (X.cover_timer_id);
+        X.cover_timer_id = 0;
+    }
+    if (sleep_poll_id) {
+        g_source_remove (sleep_poll_id);
+        sleep_poll_id = 0;
+    }
+    if (sleep_kick_id) {
+        g_source_remove (sleep_kick_id);
+        sleep_kick_id = 0;
+    }
+    if (X.wm_timer_id) {
+        g_source_remove (X.wm_timer_id);
+        X.wm_timer_id = 0;
+    }
+    if (X.watched_clients) {
+        g_hash_table_unref (X.watched_clients);
+        X.watched_clients = NULL;
+    }
+    if (X.client_props) {
+        g_hash_table_unref (X.client_props);
+        X.client_props = NULL;
+    }
     if (X.egl_xd && X.egl_xd != X.xd)
         XCloseDisplay (X.egl_xd);
     if (X.xd)
@@ -2466,9 +2507,6 @@ static void x11_close (void)
     g_clear_pointer (&X.desks, g_free);
     X.n_desks = 0;
     g_clear_pointer (&X.wm_name, g_free);
-    if (X.wm_timer_id)
-        g_source_remove (X.wm_timer_id);
-    X.wm_timer_id = 0;
 }
 
 /* requests the main thread has sent to the X server since start (its own

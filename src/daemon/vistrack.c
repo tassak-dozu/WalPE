@@ -43,6 +43,7 @@ struct WalpeVisTrack {
     GHashTable *by_xid;             /* root child -> VtWin */
     GHashTable *by_client;          /* client window -> VtWin */
     WalpeVisMon *mons;
+    Window *stack_xid;              /* root-child host when a wallpaper is reparented into a desktop window */
     WalpeRegion *vis;
     gboolean *reported;
     int nmon;
@@ -505,7 +506,8 @@ static void vt_recompute (WalpeVisTrack *t, gboolean force)
         WalpeRegion r;
         walpe_region_init (&r);
         walpe_region_set_boxes (&r, &full, 1);
-        VtWin *own = clipping ? vt_find (t, m->xid) : NULL;
+        Window track_w = t->stack_xid[i] != None ? t->stack_xid[i] : m->xid;
+        VtWin *own = clipping ? vt_find (t, track_w) : NULL;
         int at = own ? vt_index (t, own) : -1;
         if (at >= 0) {
             g_array_set_size (boxes, 0);
@@ -594,11 +596,33 @@ static void vt_event (WalpeVisTrack *t, XEvent *e)
     }
     case ReparentNotify:
         if (e->xreparent.parent == t->root) {
+            for (int i = 0; i < t->nmon; i++) {
+                if (t->mons[i].xid == e->xreparent.window)
+                    t->stack_xid[i] = None;
+            }
             VtWin *v = vt_add (t, e->xreparent.window);
             v->known = FALSE;               /* size and map state: ask */
             v->mapped = TRUE;               /* (vt_read_attrs corrects it) */
             v->still_us = now;
         } else {
+            for (int i = 0; i < t->nmon; i++) {
+                if (t->mons[i].xid == e->xreparent.window) {
+                    Window host = e->xreparent.parent;
+                    /* walk up to the root child if the desktop window is framed by a WM */
+                    while (host != None && host != t->root && !vt_find (t, host)) {
+                        Window r = None, p = None, *kids = NULL;
+                        guint nk = 0;
+                        if (!XQueryTree (t->xd, host, &r, &p, &kids, &nk))
+                            break;
+                        if (kids)
+                            XFree (kids);
+                        if (p == None || p == t->root)
+                            break;
+                        host = p;
+                    }
+                    t->stack_xid[i] = host != t->root ? host : None;
+                }
+            }
             vt_remove (t, e->xreparent.window);
         }
         t->dirty = TRUE;
@@ -730,16 +754,20 @@ static GSourceFuncs vt_funcs = { vt_prepare, vt_check, vt_dispatch, NULL, NULL, 
 static void vt_xfixes_init (WalpeVisTrack *t)
 {
     t->xfixes_event = -1;
-    void *lib = dlopen ("libXfixes.so.3", RTLD_LAZY);
-    if (!lib)
-        return;
-    Bool (*query) (Display *, int *, int *) = (Bool (*) (Display *, int *, int *))
-        dlsym (lib, "XFixesQueryExtension");
-    Status (*version) (Display *, int *, int *) = (Status (*) (Display *, int *, int *))
-        dlsym (lib, "XFixesQueryVersion");
-    void (*select_sel) (Display *, Window, Atom, unsigned long) =
-        (void (*) (Display *, Window, Atom, unsigned long))
-        dlsym (lib, "XFixesSelectSelectionInput");
+    static gboolean tried;
+    static Bool (*query) (Display *, int *, int *);
+    static Status (*version) (Display *, int *, int *);
+    static void (*select_sel) (Display *, Window, Atom, unsigned long);
+    if (!tried) {
+        tried = TRUE;
+        void *lib = dlopen ("libXfixes.so.3", RTLD_LAZY);
+        if (lib) {
+            query = (Bool (*) (Display *, int *, int *)) dlsym (lib, "XFixesQueryExtension");
+            version = (Status (*) (Display *, int *, int *)) dlsym (lib, "XFixesQueryVersion");
+            select_sel = (void (*) (Display *, Window, Atom, unsigned long))
+                dlsym (lib, "XFixesSelectSelectionInput");
+        }
+    }
     int ev = 0, err = 0, maj = 0, min = 0;
     if (!query || !version || !select_sel || !query (t->xd, &ev, &err) ||
         !version (t->xd, &maj, &min) || maj < 1)
@@ -763,6 +791,7 @@ WalpeVisTrack *walpe_vistrack_new (const WalpeVisMon *mons, int n, WalpeSkipHidd
     t->user = user;
     t->nmon = n;
     t->mons = g_memdup2 (mons, sizeof (WalpeVisMon) * (gsize) MAX (1, n));
+    t->stack_xid = g_new0 (Window, (gsize) MAX (1, n));
     t->vis = g_new0 (WalpeRegion, (gsize) MAX (1, n));
     t->reported = g_new0 (gboolean, (gsize) MAX (1, n));
     t->settle_ms = 500;
@@ -823,6 +852,7 @@ void walpe_vistrack_free (WalpeVisTrack *t)
         walpe_region_clear (&t->vis[i]);
     g_free (t->vis);
     g_free (t->reported);
+    g_free (t->stack_xid);
     g_free (t->mons);
     g_strfreev (t->see_through);
     XCloseDisplay (t->xd);      /* drops every event selection it made */

@@ -485,15 +485,17 @@ static void ks_load (KScript *s)
     char *text = ks_text (s);
     gboolean ok = g_file_set_contents (l->file, text, -1, &e);
     g_free (text);
-    g_free (s->given);
-    s->given = ks_inputs (s);
     ks_forget (s);
     if (!ok) {
+        g_clear_pointer (&s->given, g_free);
+        ks_object_off (s);
         ks_trouble (s, NULL, g_strdup_printf ("the %s script could not be written: %s", s->what, e->message));
         g_clear_error (&e);
         kload_free (l);
         return;
     }
+    g_free (s->given);
+    s->given = ks_inputs (s);
     s->loading = TRUE;
     g_dbus_connection_call (K.bus, KWIN_BUS_NAME, "/Scripting", "org.kde.kwin.Scripting", "unloadScript",
                             g_variant_new ("(s)", s->name), NULL, G_DBUS_CALL_FLAGS_NO_AUTO_START, 5000,

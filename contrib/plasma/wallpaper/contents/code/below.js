@@ -88,12 +88,14 @@ function ask(gone) {
     if (shell !== desktop.pid)
         return;
     const covered = {};
-    for (const w of all.filter(isWalpe))
-        covered[screenKey(w.output.geometry)] = Number(w.pid) || 0;
+    for (const w of all.filter(isWalpe)) {
+        if (w.output && w.output.geometry)
+            covered[screenKey(w.output.geometry)] = Number(w.pid) || 0;
+    }
     const mine = ++serial;
     print("walpe: question " + mine + ", surfaces of the daemon on [" + Object.keys(covered).join(" ") + "]");
     again.interval = 3000;            // Plasma's shell may still be starting: ask again, a few times
-    if (unanswered++ < 5)
+    if (unanswered < 5)
         again.start();
     callDBus("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell", "evaluateScript",
              question(covered), function (answer) {
@@ -105,7 +107,7 @@ function ask(gone) {
         print("walpe: answer " + mine + ", desktops of the type WalPE on [" + ofType.join(" ") + "]");
         const now = workspace.windowList();
         for (const desktop of now) {
-            if (!isDesktop(desktop))
+            if (!isDesktop(desktop) || !desktop.output || !desktop.output.geometry)
                 continue;
             const seeThrough = ofType.indexOf(screenKey(desktop.output.geometry)) >= 0;
             for (const walpe of now) {
@@ -132,10 +134,14 @@ workspace.windowRemoved.connect(function (w) {
     if (isWalpe(w) || isDesktop(w))
         ask(w);
 });
+const activityAgain = new QTimer();
+activityAgain.singleShot = true;
+activityAgain.interval = 1000;
+activityAgain.timeout.connect(() => ask());
+
 workspace.currentActivityChanged.connect(function () {
     ask();
-    again.interval = 1000;            // the shell changes its desktops a moment after KWin knows
-    again.start();
+    activityAgain.start();            // the shell changes its desktops a moment after KWin knows
 });
 workspace.windowList().forEach(w => { if (isWalpe(w) || isDesktop(w)) w.outputChanged.connect(() => ask()); });
 ask();

@@ -211,6 +211,11 @@ void walpe_sig_gnome_use_address (const char *address)
     G.address = g_strdup (address);
 }
 
+const char *walpe_sig_gnome_trouble (void)
+{
+    return G.started ? G.trouble : NULL;
+}
+
 const char *walpe_sig_gnome_state (void)
 {
     if (!G.started)

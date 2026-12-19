@@ -70,9 +70,9 @@ static const char *PT_FS =
     "out vec4 frag;\n"
     "void main(){\n"
     "  vec2 uv = gl_PointCoord; uv.y = 1.0 - uv.y;\n"
-    "  vec4 c = texture(u_tex, uv) * v_alpha;\n"
+    "  vec4 c = texture(u_tex, uv);\n"
     "  c.rgb *= mix(c.a, 1.0, u_premult);\n"
-    "  frag = c; }\n";
+    "  frag = c * v_alpha; }\n";
 
 /* resolve a possibly-relative asset path inside a WE project */
 static char *resolve_asset (const char *dir, const char *file)
@@ -295,8 +295,8 @@ void walpe_particles_render (WalpeParticles *p, float scene_w, float scene_h,
     float k = fmaxf ((float) vw / scene_w, (float) vh / scene_h);
     WalpeMat3 c;
     walpe_mat3_identity (&c);
-    walpe_mat3_translate (&c, -scene_w * k / (float) vw, scene_h * k / (float) vh);
     walpe_mat3_scale (&c, 2 * k / (float) vw, -2 * k / (float) vh);
+    walpe_mat3_translate (&c, -scene_w * k / (float) vw, scene_h * k / (float) vh);
 
     glUseProgram (p->prog);
     glUniformMatrix3fv (p->loc_mvp, 1, GL_FALSE, c.m);

@@ -151,10 +151,18 @@ static int layers_main (int argc, char **argv)
             json = TRUE;
         } else if (!strcmp (a, "--children")) {
             children = TRUE;
-        } else if (!strcmp (a, "--monitor") && i + 1 < argc) {
-            mon = atoi (argv[++i]);
-        } else if (g_str_has_prefix (a, "--monitor=")) {
-            mon = atoi (a + 10);
+        } else if ((!strcmp (a, "--monitor") && i + 1 < argc) || g_str_has_prefix (a, "--monitor=")) {
+            const char *v = a[9] == '=' ? a + 10 : argv[++i];
+            char *end = NULL;
+            long n = strtol (v, &end, 10);
+            if (!*v || !end || *end || n < 0 || n > 64) {
+                g_printerr ("--monitor needs a monitor index\n");
+                return 1;
+            }
+            mon = (int) n;
+        } else if (!strcmp (a, "--monitor") || !strcmp (a, "--path") || !strcmp (a, "--seconds")) {
+            g_printerr ("%s needs a value\n", a);
+            return 1;
         } else if (!strcmp (a, "--path") && i + 1 < argc) {
             path = argv[++i];
         } else if (g_str_has_prefix (a, "--path=")) {

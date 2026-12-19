@@ -186,6 +186,7 @@ typedef struct WlSurf {
     WlSizeIn size_in;
     WlSizeOut size;
     gboolean size_dirty;        /* buffer scale / viewport destination to send */
+    gboolean buf_resize_pending;/* wl_egl_window_resize ran; new buffer attaches on next swap */
     gboolean want_pointer, input_dirty;
     gboolean in_swap;           /* between pre_swap and swapped: the EGL library commits */
     int interval;
@@ -519,16 +520,26 @@ static int wl_sync_until (struct wl_display *dpy, struct wl_event_queue *q, gint
             }
             continue;
         }
-        if (wl_display_flush (dpy) < 0 && errno != EAGAIN) {
-            wl_display_cancel_read (dpy);
-            rc = -1;
-            break;
+        gboolean flush_eagain = FALSE;
+        if (wl_display_flush (dpy) < 0) {
+            if (errno == EAGAIN) {
+                flush_eagain = TRUE;
+            } else {
+                wl_display_cancel_read (dpy);
+                rc = -1;
+                break;
+            }
         }
         gint64 now = g_get_monotonic_time ();
         int ms = deadline_us > now ? (int) MIN ((deadline_us - now + 999) / 1000, 3600 * 1000) : 0;
-        struct pollfd pfd = { .fd = wl_display_get_fd (dpy), .events = POLLIN };
+        struct pollfd pfd = { .fd = wl_display_get_fd (dpy),
+                              .events = POLLIN | (flush_eagain ? POLLOUT : 0) };
         int pr = poll (&pfd, 1, ms);
         if (pr < 0 && errno == EINTR) {
+            wl_display_cancel_read (dpy);
+            continue;
+        }
+        if (pr > 0 && (pfd.revents & POLLOUT) && !(pfd.revents & POLLIN)) {
             wl_display_cancel_read (dpy);
             continue;
         }
@@ -1656,7 +1667,9 @@ static void wl_layer_configure (void *data, struct zwlr_layer_surface_v1 *ls, ui
          * top of this file says for a change that has to arrive although
          * no frame is drawn; while a swap is in progress swapped () does
          * it. */
-        if (s->size_dirty && s->egl_window && !s->in_swap && wl_surf_ready_locked (s) && !wl_is_dead ()) {
+        if (s->size_dirty && s->egl_window && !s->in_swap &&
+            (!s->buf_resize_pending || s->viewport) &&
+            wl_surf_ready_locked (s) && !wl_is_dead ()) {
             wl_role_ack_locked (s);
             wl_surface_apply_locked (s);
             wl_surface_commit (s->surface);
@@ -1693,6 +1706,13 @@ static void wl_xdg_configure (void *data, struct xdg_surface *xs, uint32_t seria
         s->size_in.conf_h = s->ls.conf_h;
         wl_surface_resized_locked (s);
         wl_ls_apply_locked (s, act);
+        if (s->size_dirty && s->egl_window && !s->in_swap &&
+            (!s->buf_resize_pending || s->viewport) &&
+            wl_surf_ready_locked (s) && !wl_is_dead ()) {
+            wl_role_ack_locked (s);
+            wl_surface_apply_locked (s);
+            wl_surface_commit (s->surface);
+        }
     }
     g_mutex_unlock (&s->lock);
     wl_attention ();
@@ -2385,8 +2405,10 @@ gboolean walpe_wayland_surface_fit (WalpeSurface *ws, int *w, int *h)
         if (n.buf_w != s->size.buf_w || n.buf_h != s->size.buf_h ||
             n.buffer_scale != s->size.buffer_scale) {
             changed = n.buf_w != s->size.buf_w || n.buf_h != s->size.buf_h;
-            if (changed)
+            if (changed) {
                 wl_egl_window_resize (s->egl_window, n.buf_w, n.buf_h, 0, 0);
+                s->buf_resize_pending = TRUE;
+            }
             s->size = n;
             s->size_dirty = TRUE;
         }
@@ -2501,6 +2523,7 @@ static void wl_surface_swapped (WalpeSurface *ws)
         return;
     g_mutex_lock (&s->lock);
     s->in_swap = FALSE;
+    s->buf_resize_pending = FALSE;
     /* what the main thread wanted while the swap was in progress (pointer
      * input), or what a configure brought meanwhile (the size the surface
      * is shown at), and no further frame may come for a long time */
@@ -3012,6 +3035,17 @@ static void wl_pointer_foreign (const char *output, WalpeForeignPointer what, do
                                 double a, double b)
 {
     static double wheel[2];
+    static WlSurf *wheel_surf;
+    if (what == WALPE_FOREIGN_LEAVE) {
+        if (!W.ptr.seat && W.ptr.surf && (!output || !g_strcmp0 (W.ptr.surf->out_name, output))) {
+            W.ptr.inside = FALSE;
+            W.ptr.surf = NULL;
+            W.motion_dirty = TRUE;
+        }
+        wheel[0] = wheel[1] = 0.0;
+        wheel_surf = NULL;
+        return;
+    }
     WlSurf *s = NULL;
     for (GList *l = W.surfaces; W.is_open && l && !s; l = l->next) {
         WlSurf *c = l->data;
@@ -3022,13 +3056,9 @@ static void wl_pointer_foreign (const char *output, WalpeForeignPointer what, do
     }
     if (!s)
         return;         /* no wallpaper there that uses the pointer */
-    if (what == WALPE_FOREIGN_LEAVE) {
-        if (!W.ptr.seat && W.ptr.surf == s) {
-            W.ptr.inside = FALSE;
-            W.ptr.surf = NULL;
-            W.motion_dirty = TRUE;
-        }
-        return;
+    if (wheel_surf != s) {
+        wheel[0] = wheel[1] = 0.0;
+        wheel_surf = s;
     }
     if (!isfinite (x) || !isfinite (y) || !isfinite (a) || !isfinite (b))
         return;

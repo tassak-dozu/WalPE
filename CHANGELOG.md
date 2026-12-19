@@ -4,6 +4,33 @@ What changed in each released version of WalPE, newest first, written for people
 it. Version numbers are `0.<minor>.<patch>`; every release is tagged `v<version>` in git.
 Release names are album titles by the band Boris, one per release.
 
+## 0.15.4 "Akuma no Uta"
+
+Bug-fix release across the daemon, Wayland/X11 backends, rendering/media engine, UI/tray/CLI,
+and build scripts:
+
+- **Daemon & signals:** Fixed `load_held_check()` resetting `SIGINT`/`SIGTERM`/`SIGHUP` to
+  `SIG_DFL` 20 seconds after a wallpaper load; fixed X11 "Skip hidden areas" (`vistrack`)
+  dropping wallpaper windows reparented into desktop windows (XFCE, MATE, LXQt, LXDE, Plasma
+  X11); fixed `x11_close()` leaks and `--windowed` `WM_DELETE_WINDOW` handling; fixed Wayland
+  `wl_xdg_configure` for static/paused surfaces, `buffer_scale` commit race, foreign pointer
+  `LEAVE` handling, `POLLOUT` on `EAGAIN`, and `wl_output_release` / `wl_seat` removal;
+  reported GNOME extension disconnects in `pause_rules` and added GNOME Shell 47–50 support.
+- **Engine:** Fixed `WALPE_FIT_STRETCH` and the zoom/position discontinuity at 100% zoom;
+  fixed MP4 `ctts` v1 signed composition offset parsing (B-frame PTS and video audio sync);
+  frame-aligned PulseAudio `tlength`; fixed legacy particle projection matrix and straight-alpha
+  darkening; added SceneScript named ES import rewriting; fixed puppet negative playback rate
+  and shortest-arc angle interpolation; guarded `GL_TEXTURE_COMPRESSED_IMAGE_SIZE` on OpenGL ES;
+  canonicalized web sound registry keys and fixed private Wayland web host focus/output-size
+  edge cases.
+- **UI, tray, CLI & build:** Hardened `on_ui_term_signal()`, Plasma add-on script execution,
+  `act_quit()`, `Split.idle` teardown, `preview.gif` mtime/size refresh, tray quit guards and
+  Wayland activation token forwarding, CLI numeric flag validation, thread-safe
+  `walpe_config_save_error()`, ffmpeg stderr tail retention, and `steamcmd` `PR_SET_PDEATHSIG`.
+  Fixed second-run `./build.sh` `DT_RPATH` stripping, symlinked DSO discovery, fast pure-Python
+  ELF header reading, `check-runtime-deps.py` env sanitization, and cross-build QuickJS/`dl`
+  linkage.
+
 ## 0.15.0 "Heavy Rocks"
 
 What has changed since 0.14.0 "Flood": answers to the first

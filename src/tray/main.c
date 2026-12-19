@@ -790,6 +790,10 @@ static void spawn_gui (void)
 static void on_activated (GObject *src, GAsyncResult *res, gpointer user)
 {
     (void) user;
+    if (T.quitting) {
+        finish_call (src, res);
+        return;
+    }
     if (finish_call (src, res)) {
         g_message ("raised the running WalPE window (D-Bus Activate)");
         g_free (take_activation_token ());   /* used */
@@ -894,19 +898,30 @@ static void on_resolution_called (GObject *src, GAsyncResult *res, gpointer user
         return;
     /* no GUI: start one that opens the dialog when it is up (it lists
      * every monitor; the ones not asked about are marked) */
+    if (T.quitting)
+        return;
     gint64 now = g_get_monotonic_time ();
     if (now - T.last_gui_spawn < 5 * G_USEC_PER_SEC)
         return;
     T.last_gui_spawn = now;
     char *path = walpe_tray_sibling_exe ("walpe");
     char *argv[] = { path, "--resolution", NULL };
+    char **envp = NULL;
+    char *token = take_activation_token ();
+    if (token) {
+        envp = g_get_environ ();
+        envp = g_environ_setenv (envp, "XDG_ACTIVATION_TOKEN", token, TRUE);
+        envp = g_environ_setenv (envp, "DESKTOP_STARTUP_ID", token, TRUE);
+        g_free (token);
+    }
     GError *err = NULL;
-    if (!g_spawn_async (NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, &err)) {
+    if (!g_spawn_async (NULL, argv, envp, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, &err)) {
         g_warning ("cannot start %s: %s", path, err->message);
         g_error_free (err);
     } else {
         g_message ("started %s --resolution", path);
     }
+    g_strfreev (envp);
     g_free (path);
 }
 
@@ -1624,6 +1639,7 @@ static void start_backends (void)
 static void act_quit (GSimpleAction *a, GVariant *p, gpointer u)
 {
     (void) a; (void) p; (void) u;
+    T.quitting = TRUE;
     g_message ("quit requested (tray only, the engine keeps running)");
     g_application_quit (G_APPLICATION (T.app));
 }
@@ -1722,6 +1738,14 @@ static void on_shutdown (GApplication *app, gpointer u)
     if (T.ui_watch) {
         g_bus_unwatch_name (T.ui_watch);
         T.ui_watch = 0;
+    }
+    if (T.watcher_watch) {
+        g_bus_unwatch_name (T.watcher_watch);
+        T.watcher_watch = 0;
+    }
+    if (T.bus && T.host_sub) {
+        g_dbus_connection_signal_unsubscribe (T.bus, T.host_sub);
+        T.host_sub = 0;
     }
     if (quit_win)
         gtk_window_destroy (GTK_WINDOW (quit_win));

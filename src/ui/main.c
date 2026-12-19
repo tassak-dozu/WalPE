@@ -2241,6 +2241,7 @@ static gboolean tray_set (gboolean on, char **err)
         else
             tray_start (NULL);
     } else {
+        U.tray_spawned = FALSE;
         walpe_tray_request_quit ();
     }
     return ok;
@@ -3472,8 +3473,13 @@ static void act_refresh (GSimpleAction *a, GVariant *p, gpointer u) { (void) a; 
 static void act_quit (GSimpleAction *a, GVariant *p, gpointer u)
 {
     (void) a; (void) p; (void) u;
-    if (U.win)
+    if (U.win) {
         gtk_window_destroy (GTK_WINDOW (U.win));   /* on_win_destroy does the rest */
+    } else {
+        U.closing = TRUE;
+        if (U.app)
+            g_application_quit (G_APPLICATION (U.app));
+    }
 }
 
 static const GActionEntry app_actions[] = {
@@ -3599,6 +3605,8 @@ static gboolean split_apply (gpointer user)
 {
     (void) user;
     Split.idle = 0;
+    if (U.closing || !U.paned)
+        return G_SOURCE_REMOVE;
     int w = gtk_widget_get_width (U.paned);
     if (Split.user || w <= 0)
         return G_SOURCE_REMOVE;
@@ -3965,8 +3973,8 @@ static void on_plasma_enable (GtkButton *b, gpointer u)
     U.plasma_busy = TRUE;
     gtk_widget_set_sensitive (U.plasma_btn, FALSE);
     const char *cmd = U.plasma_addon_installed
-        ? "\"$1\" select"
-        : "\"$1\" install && \"$1\" select";
+        ? "sh \"$1\" select"
+        : "sh \"$1\" install && sh \"$1\" select";
     const char *argv[] = { "sh", "-c", cmd, "_", script, NULL };
     GError *err = NULL;
     GSubprocess *proc = g_subprocess_newv (argv, G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_PIPE, &err);
@@ -4064,7 +4072,7 @@ static void on_win_destroy (GtkWidget *w, gpointer user)
     ui_ipc_shutdown ();
     guint *ids[] = { &Sup.poll_id, &Sup.retry_id, &U.rescan_id, &U.props_idle, &U.apply_guard,
                      &U.status_clear_id, &import_poll_id, &install_poll_id, &SW.fps_id,
-                     &SW.vol_id, &SW.pden_id };
+                     &SW.vol_id, &SW.pden_id, &Split.idle };
     for (guint i = 0; i < G_N_ELEMENTS (ids); i++) {
         if (*ids[i])
             g_source_remove (*ids[i]);
@@ -4278,14 +4286,19 @@ static gboolean on_ui_term_signal (gpointer u)
         g_source_remove (Sup.retry_id);
         Sup.retry_id = 0;
     }
-    /* CLI Ctrl+C / SIGTERM: stop the engine and any tray spawned by this run
-     * so the desktop background is closed instead of staying detached. */
-    char *sp = walpe_socket_path ();
-    char *rep = sp ? walpe_ipc_request (sp, "{\"cmd\":\"quit\"}", 1500) : NULL;
-    g_free (rep);
-    g_free (sp);
+    /* CLI Ctrl+C / SIGTERM: stop the engine if this run started it, and any
+     * tray spawned by this run, so the desktop background does not stay
+     * detached without killing an unrelated pre-existing daemon. */
     if (Sup.child > 0) {
         GPid pid = Sup.child;
+        if (Sup.child_watch) {
+            g_source_remove (Sup.child_watch);
+            Sup.child_watch = 0;
+        }
+        char *sp = walpe_socket_path ();
+        char *rep = sp ? walpe_ipc_request (sp, "{\"cmd\":\"quit\"}", 1500) : NULL;
+        g_free (rep);
+        g_free (sp);
         gboolean exited = FALSE;
         for (int i = 0; i < 20; i++) {
             int st = 0;
@@ -4308,14 +4321,13 @@ static gboolean on_ui_term_signal (gpointer u)
                 g_usleep (25000);
             }
         }
-        if (!exited)
+        if (!exited) {
             kill (pid, SIGKILL);
-        if (Sup.child_watch) {
-            g_source_remove (Sup.child_watch);
-            Sup.child_watch = 0;
+            int st = 0;
+            while (waitpid (pid, &st, 0) < 0 && errno == EINTR)
+                ;
         }
-        if (exited)
-            g_spawn_close_pid (pid);
+        g_spawn_close_pid (pid);
         Sup.child = 0;
     }
     if (U.tray_spawned)

@@ -106,4 +106,4 @@ fi
 
 # A pre-existing build directory created under umask 0000 keeps world-writable
 # permissions across reconfigures; clear o+w so modules pass trust checks.
-find "$dir" -perm -0002 ! -type l -exec chmod o-w {} + 2>/dev/null || true
+find -H "$dir" -perm -0002 ! -type l -exec chmod o-w {} + 2>/dev/null || true

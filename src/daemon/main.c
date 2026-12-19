@@ -2692,7 +2692,7 @@ static gpointer mon_thread (gpointer data)
         /* a failed load left the windows as they were and the main thread
          * found no wallpaper to open instead: the black frame after all
          * (unless a newer load, or a leader, has taken over since) */
-        if (blank && !load && !m->content && !m->follow_sf)
+        if (blank && !did_load && !m->content && !m->follow_sf)
             mon_load_failed_frame (m, FALSE);
         if (paused != m->pause_applied) {
             mon_apply_pause (m, paused);
@@ -2701,12 +2701,12 @@ static gpointer mon_thread (gpointer data)
         }
         /* live fps cap (a load above already used the new value; shared
          * followers have no content: their leader paces them) */
-        if (fps_changed && !load && m->content && m->content->set_fps)
+        if (fps_changed && !did_load && m->content && m->content->set_fps)
             m->content->set_fps (m->content, mon_content_fps (m, m->content->type, fps));
         /* quality knobs changed for a running wallpaper (a load above
          * already got them): effect rate / post-processing, render scale.
          * A scene with no frame clock shows the change with one frame. */
-        if (quality_changed && !load && m->content) {
+        if (quality_changed && !did_load && m->content) {
             if (m->content->set_quality)
                 m->content->set_quality (m->content, &quality);
             if (m->content->set_render_scale)
@@ -2717,7 +2717,7 @@ static gpointer mon_thread (gpointer data)
         /* another render size or texture limit for the running wallpaper:
          * shown with one frame (a paused monitor takes it when it resumes;
          * a scene is loaded again by the main thread besides) */
-        if (res_changed && !load && m->content)
+        if (res_changed && !did_load && m->content)
             render = TRUE;
         if (m->content)
             m->content->stats_wanted = stats_wanted;
@@ -9449,6 +9449,7 @@ static char *mon_thread_in (Mon *m)
 static gboolean load_held_retry (gpointer user);
 static gboolean load_held;      /* main: the restart under way is that one */
 static guint load_held_timer;   /* main: the look that was put off (load_held_later) */
+static gboolean term_requested (void);
 static gboolean term_pending (void);
 
 /* look again in secs seconds; one such look is pending at most */
@@ -9460,7 +9461,7 @@ static void load_held_later (guint secs)
 
 static void load_held_check (void)
 {
-    if (D.restart || Sw.restart || !D.loop || D.windowed || term_pending ())
+    if (D.restart || Sw.restart || !D.loop || D.windowed || term_requested ())
         return;
     const gint64 now = g_get_monotonic_time ();
     gint64 later_us = 0;    /* a monitor that waits for a load to end: when to look again */
@@ -9632,6 +9633,11 @@ static void term_signals_init (void)
  * first, so one that arrives after this look ends the process at once
  * (before the exec, or in the new image before it has its own handler):
  * no window in which it is lost. */
+static gboolean term_requested (void)
+{
+    return atomic_load (&term_signal) != 0;
+}
+
 static gboolean term_pending (void)
 {
     static const int sigs[] = { SIGTERM, SIGINT, SIGHUP };
@@ -12298,6 +12304,7 @@ int main (int argc, char **argv)
     }
     walpe_open_undo_clear (&open_undo);
     g_list_free (D.mons);
+    D.mons = NULL;
     eglTerminate (D.egl_dpy);
     walpe_platform_close ();
     /* the encoders that were stopped above have had the time of the tear-down

@@ -549,6 +549,12 @@ void walpe_puppet_probe (const WalpePuppet *p, JsonBuilder *b)
     json_builder_end_array (b);
 }
 
+static float angle_delta (float a, float b)
+{
+    float d = remainderf (b - a, 2.0f * (float) M_PI);
+    return isfinite (d) ? d : 0.0f;
+}
+
 /* the animation's local frame of bone bi at time t (s), playback rate */
 static void anim_sample (const PAnim *an, int bi, double t, float rate, PFrame *out)
 {
@@ -559,6 +565,8 @@ static void anim_sample (const PAnim *an, int bi, double t, float rate, PFrame *
     switch (an->mode) {
     case 1: { /* mirror: ping-pong */
         double c = fmod (f, 2 * len);
+        if (c < 0)
+            c += 2 * len;
         f = c <= len ? c : 2 * len - c;
         break;
     }
@@ -567,6 +575,8 @@ static void anim_sample (const PAnim *an, int bi, double t, float rate, PFrame *
         break;
     default:
         f = fmod (f, len);
+        if (f < 0)
+            f += len;
         break;
     }
     if (!(f >= 0))
@@ -585,7 +595,7 @@ static void anim_sample (const PAnim *an, int bi, double t, float rate, PFrame *
     const PFrame *b = &an->frames[(gsize) bi * an->nframes + (gsize) f1];
     for (int i = 0; i < 3; i++) {
         out->p[i] = a->p[i] + (b->p[i] - a->p[i]) * k;
-        out->a[i] = a->a[i] + (b->a[i] - a->a[i]) * k;
+        out->a[i] = a->a[i] + (i == 2 ? angle_delta (a->a[i], b->a[i]) : (b->a[i] - a->a[i])) * k;
         out->s[i] = a->s[i] + (b->s[i] - a->s[i]) * k;
     }
 }
@@ -637,7 +647,8 @@ static void puppet_pose (const WalpePuppet *p, double t, Aff *world)
                     } else {
                         float k = MIN (L->blend, 1.0f);
                         pose[i].p[c] += k * (ft.p[c] - pose[i].p[c]);
-                        pose[i].a[c] += k * (ft.a[c] - pose[i].a[c]);
+                        pose[i].a[c] += k * (c == 2 ? angle_delta (pose[i].a[c], ft.a[c])
+                                                    : (ft.a[c] - pose[i].a[c]));
                         pose[i].s[c] += k * (ft.s[c] - pose[i].s[c]);
                     }
                 }

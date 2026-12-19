@@ -1,5 +1,5 @@
 project('walpe', 'c',
-  version: '0.15.0',
+  version: '0.15.4',
   meson_version: '>= 0.60.0',
   default_options: [
     'c_std=c11',
@@ -15,7 +15,7 @@ project('walpe', 'c',
 # names come from).
 # Every release has a name of its own. This is the one place that
 # says it: the sources get it as WALPE_CODENAME, like WALPE_VERSION.
-walpe_codename = 'Heavy Rocks'
+walpe_codename = 'Akuma no Uta'
 
 cc = meson.get_compiler('c')
 
@@ -591,8 +591,8 @@ if get_option('scenescript') != 'disabled'
     qjs = dependency('', required: false)
     qjs_wrong = []
     foreach qjs_d : qjs_cross_dirs
-      # try the selected library type in each target directory
-      foreach qjs_want_static : [static_deps]
+      # prefer static QuickJS even when static_deps=false (libquickjs.a is standard)
+      foreach qjs_want_static : [true, false]
         if not qjs.found()
           qjs_try = cc.find_library('quickjs', required: false, dirs: [qjs_d],
                                      static: qjs_want_static)
@@ -600,8 +600,8 @@ if get_option('scenescript') != 'disabled'
             if cc.links('''
                 #include <quickjs/quickjs.h>
                 int main (void) { return JS_NewRuntime () != 0; }''',
-                dependencies: [qjs_try, cc.find_library('m', static: static_deps, required: false),
-                               cc.find_library('dl', static: static_deps, required: false), dependency('threads')],
+                dependencies: [qjs_try, cc.find_library('m', static: false, required: false),
+                               cc.find_library('dl', static: false, required: false), dependency('threads')],
                 name: 'libquickjs of ' + qjs_d + ' links for ' + host_cpu)
               qjs = qjs_try
               quickjs_static = qjs_want_static

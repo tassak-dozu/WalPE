@@ -1741,17 +1741,20 @@ static gboolean web_sound_page_main (gpointer user)
  * switch or volume of its own; -> the pages that show it */
 static guint walpe_web_sound_page (const char *key, int sw, double vol)
 {
+    char *canon = key ? g_canonicalize_filename (key, NULL) : NULL;
+    const char *lookup = canon ? canon : key;
     guint n = 0;
     g_mutex_lock (&reg_lock);
-    n = registry && g_hash_table_lookup (registry, key) ? 1 : 0;
+    n = registry && lookup && g_hash_table_lookup (registry, lookup) ? 1 : 0;
     g_mutex_unlock (&reg_lock);
     if (n) {
         SoundOwn *o = g_new0 (SoundOwn, 1);
-        o->key = g_strdup (key);
+        o->key = g_strdup (lookup);
         o->sw = sw;
         o->vol = vol;
         g_idle_add (web_sound_page_main, o);
     }
+    g_free (canon);
     return n;
 }
 
@@ -1780,6 +1783,7 @@ static void sh_suspend (WebShared *sh, gboolean suspend)
     if (suspend) {  /* no input while hidden: end hover, release held buttons */
         web_input_cancel (sh->input);
         web_input_leave (sh->input, 0);
+        web_input_keyboard_focus (sh->input, FALSE);
     }
     /* (in this order: an Audio object that is started while the view is
      * muted never plays, see "the page's sound") */
@@ -4510,7 +4514,9 @@ WalpeContent *walpe_web_new (const char *path, const WalpeLoadOpts *opts, GError
 
     /* one page per wallpaper AS OPENED: a preset of this page is another
      * page (other property values) */
-    const char *origin = opts && opts->origin_dir ? opts->origin_dir : path;
+    const char *origin_raw = opts && opts->origin_dir ? opts->origin_dir : path;
+    char *origin_canon = origin_raw ? g_canonicalize_filename (origin_raw, NULL) : NULL;
+    const char *origin = origin_canon ? origin_canon : origin_raw;
     g_mutex_lock (&reg_lock);
     if (!registry)
         registry = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
@@ -4546,6 +4552,7 @@ WalpeContent *walpe_web_new (const char *path, const WalpeLoadOpts *opts, GError
     sh->refs++;
     g_mutex_unlock (&sh->lock);
     g_mutex_unlock (&reg_lock);
+    g_free (origin_canon);
     g_free (html);
     if (created)
         g_idle_add (sh_create_main, sh); /* GTK/WebKit only on the main thread */

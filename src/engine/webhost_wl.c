@@ -1035,9 +1035,10 @@ void walpe_webhost_output_size (int w, int h)
     w = MIN (w, HOST_OUT_MAX);
     h = MIN (h, HOST_OUT_MAX);
     g_mutex_lock (&H.lock);
-    gboolean off = H.state == HOST_OFF, up = H.state == HOST_RUNNING;
-    if (off) {
-        /* the size the output is first announced with */
+    gboolean up = H.state == HOST_RUNNING;
+    if (H.state == HOST_OFF || H.state == HOST_WAITING) {
+        /* the size the output is first announced with (also while waiting
+         * for GTK to connect so updates during startup are not dropped) */
         H.out_w0 = w;
         H.out_h0 = h;
     }

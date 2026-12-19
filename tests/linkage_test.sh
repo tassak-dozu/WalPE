@@ -80,7 +80,7 @@ if [ -n "$L" ]; then
     done
     check $([ -z "$miss" ] && echo 1 || echo 0) "walpe-daemon: what modules.dynlist names of its functions is exported (not exported:${miss:- none})"
 fi
-for b in walpe-daemon walpe walpe-tray; do
+for b in walpe-daemon walpe walpe-ctl walpe-tray walpe-web.so walpe-video.so gst/libgstwalpesound.so; do
     [ -f "$B/$b" ] || continue
     pc=$(needed "$B/$b" | grep '^libpulsecommon-' || true)
     check $([ -z "$pc" ] && echo 1 || echo 0) "$b: private libpulsecommon-* is not directly NEEDED (${pc:-none})"
@@ -90,7 +90,7 @@ if [ "$STATIC" = static ]; then
     # -Dstatic_deps=true: FFmpeg, LZ4, QuickJS. The shared
     # GLib/GTK/PulseAudio/window-system stack stays dynamic.
     static_re='^lib(avcodec|avutil|lz4|quickjs)([.]|$)'
-    for f in walpe-daemon walpe walpe-ctl walpe-web.so walpe-video.so walpe-tray libgstwalpesound.so; do
+    for f in walpe-daemon walpe walpe-ctl walpe-web.so walpe-video.so walpe-tray gst/libgstwalpesound.so; do
         [ -f "$B/$f" ] || continue
         bad=$(needed "$B/$f" | grep -E "$static_re" || true)
         check $([ -z "$bad" ] && echo 1 || echo 0) "$f: no shared DT_NEEDED entry for a statically linked third-party library (${bad:-none})"

@@ -626,7 +626,7 @@ static gboolean out_connect (Out *o, const char *name)
     pa_sample_spec ss = { .format = PA_SAMPLE_S16NE, .rate = (uint32_t) o->rate, .channels = (uint8_t) o->channels };
     /* 200 ms in the server: a change of the volume is heard quickly, and a
      * thread that is late by a frame or two does not underrun */
-    pa_buffer_attr ba = { .maxlength = (uint32_t) -1, .tlength = (uint32_t) (o->rate * o->channels * 2 / 5),
+    pa_buffer_attr ba = { .maxlength = (uint32_t) -1, .tlength = (uint32_t) ((o->rate / 5) * o->channels * 2),
                           .prebuf = (uint32_t) -1, .minreq = (uint32_t) -1, .fragsize = (uint32_t) -1 };
     int e = 0;
     const gboolean lib = pas_load ();

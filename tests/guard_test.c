@@ -128,17 +128,31 @@ int main (void)
     walpe_content_fit (vid, &f);
     CHECK (f.zoom == 1.0f);
     {
-        /* 16:9 on 16:9: panning moves the quad and signals background clear */
-        float m[9], k = 0;
+        /* 16:9 on 16:9 at 100%: stays centered (continuous with zoom 99% and 101%) */
+        float m[9], m99[9], m101[9], k = 0;
         WalpeFit pf = { WALPE_FIT_COVER, TRUE, 0.25f, 0.75f, 1.0f };
         gboolean clr = walpe_fit_matrix (&pf, 1920, 1080, 1920, 1080, m, &k);
-        CHECK (clr == TRUE);
+        CHECK (clr == FALSE);
         CHECK (fabsf (m[0] + 1.0f) < 1e-4f && fabsf (m[4] - 1.0f) < 1e-4f);
-        CHECK (fabsf (m[6] + 0.5f) < 1e-4f && fabsf (m[7] + 0.5f) < 1e-4f);
+        CHECK (fabsf (m[6]) < 1e-4f && fabsf (m[7]) < 1e-4f);
+        /* continuity across 100% zoom: no jump or sign flip */
+        WalpeFit f99 = { WALPE_FIT_COVER, FALSE, 0.0f, 0.5f, 0.99f };
+        WalpeFit f101 = { WALPE_FIT_COVER, FALSE, 0.0f, 0.5f, 1.01f };
+        walpe_fit_matrix (&f99, 1920, 1080, 1920, 1080, m99, &k);
+        walpe_fit_matrix (&f101, 1920, 1080, 1920, 1080, m101, &k);
+        CHECK (fabsf (m99[6] - m[6]) < 0.02f && fabsf (m101[6] - m[6]) < 0.02f);
+        /* stretch ignores pos_x/pos_y and zoom */
+        WalpeFit sf = { WALPE_FIT_STRETCH, FALSE, 0.25f, 0.75f, 1.5f };
+        CHECK (walpe_fit_matrix (&sf, 1920, 1080, 1920, 1080, m, &k) == FALSE);
+        CHECK (fabsf (m[6]) < 1e-4f && fabsf (m[7]) < 1e-4f);
+        /* zoomed out 50%: aligns inside frame and signals clear */
+        WalpeFit zout = { WALPE_FIT_COVER, FALSE, 0.0f, 0.5f, 0.5f };
+        CHECK (walpe_fit_matrix (&zout, 1920, 1080, 1920, 1080, m, &k) == TRUE);
+        CHECK (fabsf (m[6] + 0.5f) < 1e-4f);
         /* centered 16:9 cover needs no clear */
         WalpeFit cf = WALPE_FIT_DEFAULT;
         CHECK (walpe_fit_matrix (&cf, 1920, 1080, 1920, 1080, m, &k) == FALSE);
-        /* zoomed 16:9 crops edges and clears only when panned past bounds */
+        /* zoomed 16:9 crops edges without black bars */
         WalpeFit zf = { WALPE_FIT_COVER, FALSE, 0.0f, 0.5f, 1.5f };
         CHECK (walpe_fit_matrix (&zf, 1920, 1080, 1920, 1080, m, &k) == FALSE);
         CHECK (fabsf (k - 1.5f) < 1e-4f && fabsf (m[6] - 0.5f) < 1e-4f);

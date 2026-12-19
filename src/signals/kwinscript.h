@@ -252,6 +252,8 @@ static inline char *walpe_kwin_pointer_script_text (const char *dest, const char
         "        if (o) {\n"
         "            const nx = p.x - o.geometry.x, ny = p.y - o.geometry.y;\n"
         "            if (on === o.name && nx === x && ny === y) return;\n"
+        "            if (on !== null && on !== o.name)\n"
+        "                send(on + \"\\t\");\n"
         "            on = o.name; x = nx; y = ny;\n"
         "            send(on + \"\\t\" + x + \"\\t\" + y);\n"
         "        } else if (on !== null) {\n"

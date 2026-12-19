@@ -22,6 +22,8 @@ import argparse
 import glob
 import os
 import re
+import shutil
+import struct
 import subprocess
 import sys
 from collections import deque
@@ -30,25 +32,28 @@ from typing import Deque, Dict, List, Optional, Set, Tuple
 
 NEEDED_RE = re.compile(r"\(NEEDED\).*?\[([^]]+)\]")
 SONAME_RE = re.compile(r"\(SONAME\).*?\[([^]]+)\]")
-CLASS_RE = re.compile(r"^\s*Class:\s+(\S+)", re.MULTILINE)
-MACHINE_RE = re.compile(r"^\s*Machine:\s+(.+?)\s*$", re.MULTILINE)
+RPATH_RE = re.compile(r"\((?:RPATH|RUNPATH)\).*?\[([^]]+)\]")
 CACHE_PATH_RE = re.compile(r"=>\s+(\S+)$")
 
 
-def elf_identity(readelf: str, path: Path) -> Optional[Tuple[str, str]]:
+def elf_identity(readelf: str, path: Path) -> Optional[Tuple[int, int, int]]:
+    del readelf  # pure-Python 20-byte ELF header read avoids thousands of forks
     try:
-        result = subprocess.run(
-            [readelf, "-hW", str(path)], capture_output=True, text=True, check=False
-        )
+        with path.open("rb") as fp:
+            hdr = fp.read(20)
     except OSError:
         return None
-    if result.returncode != 0:
+    if len(hdr) < 20 or hdr[:4] != b"\x7fELF":
         return None
-    cls = CLASS_RE.search(result.stdout)
-    machine = MACHINE_RE.search(result.stdout)
-    if not cls or not machine:
+    ei_class = hdr[4]
+    ei_data = hdr[5]
+    if ei_data == 1:
+        e_machine = struct.unpack("<H", hdr[18:20])[0]
+    elif ei_data == 2:
+        e_machine = struct.unpack(">H", hdr[18:20])[0]
+    else:
         return None
-    return cls.group(1), machine.group(1).strip()
+    return ei_class, ei_data, e_machine
 
 
 def _run_readelf(readelf: str, path: Path) -> str:
@@ -78,6 +83,8 @@ def _parse_ld_config(path: Path, seen: Set[Path], dirs: Set[Path]) -> None:
             continue
         if line.startswith("include "):
             pattern = line.split(None, 1)[1].strip()
+            if not os.path.isabs(pattern):
+                pattern = str(real.parent / pattern)
             for include in glob.glob(pattern):
                 _parse_ld_config(Path(include), seen, dirs)
         else:
@@ -110,9 +117,15 @@ def system_library_dirs(readelf: str) -> Tuple[Set[Path], Dict[str, Set[Path]]]:
 
     _parse_ld_config(Path("/etc/ld.so.conf"), set(), loader_dirs)
 
+    ldconfig = shutil.which("ldconfig")
+    if not ldconfig:
+        for cand in ("/sbin/ldconfig", "/usr/sbin/ldconfig"):
+            if os.path.isfile(cand) and os.access(cand, os.X_OK):
+                ldconfig = cand
+                break
     try:
         result = subprocess.run(
-            ["ldconfig", "-p"], capture_output=True, text=True, check=False
+            [ldconfig or "ldconfig", "-p"], capture_output=True, text=True, check=False
         )
         if result.returncode == 0:
             for line in result.stdout.splitlines():
@@ -165,10 +178,13 @@ def index_nested_dsos(roots: List[Path], max_depth: int) -> Dict[str, Set[Path]]
                         real = path.resolve()
                     except OSError:
                         continue
-                    if real in visited or not real.is_file():
+                    if not real.is_file():
                         continue
-                    visited.add(real)
-                    index.setdefault(path.name, set()).add(real)
+                    key = (path.name, path.parent.resolve())
+                    if key in visited:
+                        continue
+                    visited.add(key)
+                    index.setdefault(path.name, set()).add(path)
     return index
 
 
@@ -202,6 +218,22 @@ def scan(
             scan_roots.append(directory.resolve())
 
     host_identity = elf_identity(readelf, Path(sys.executable))
+    # Collect RPATH/RUNPATH directories already embedded in the seed outputs so
+    # that a second build does not mistake a library resolved via our own
+    # previously-added DT_RPATH for a system-cached library and strip it.
+    seed_rpath_dirs: Set[Path] = set()
+    for seed in seed_files or []:
+        if not seed.is_file():
+            continue
+        dyn = _run_readelf(readelf, seed)
+        for rp in RPATH_RE.findall(dyn):
+            for entry in rp.split(":"):
+                if entry and not entry.startswith("$"):
+                    try:
+                        seed_rpath_dirs.add(Path(entry).resolve())
+                    except OSError:
+                        pass
+
     # ldd can resolve dependencies through an existing RUNPATH/RPATH or a
     # distribution-specific loader rule that is not represented in ld.so.cache.
     # Preserve those exact resolutions so we don't add their directories to
@@ -211,9 +243,12 @@ def scan(
             continue
         if host_identity and elf_identity(readelf, path) != host_identity:
             continue
+        resolved = path.resolve()
+        if resolved.parent in seed_rpath_dirs:
+            continue
         soname_match = SONAME_RE.search(_run_readelf(readelf, path))
         if soname_match and soname_match.group(1) == soname:
-            cached.setdefault(soname, set()).add(path.resolve())
+            cached.setdefault(soname, set()).add(resolved)
 
     index = index_nested_dsos(scan_roots, max_depth)
     extra_dirs: Set[Path] = set()
@@ -272,7 +307,7 @@ def scan(
                 candidate_dynamic = _run_readelf(readelf, candidate)
                 soname_match = SONAME_RE.search(candidate_dynamic)
                 if soname_match and soname_match.group(1) == needed:
-                    matches.append(candidate.resolve())
+                    matches.append(candidate)
 
             for candidate in matches:
                 # A match found by wildcard scanning was not resolved by
@@ -283,8 +318,9 @@ def scan(
                 # an unrelated cache entry mentions that directory.
                 if candidate.parent.resolve() not in default_dirs:
                     extra_dirs.add(candidate.parent.resolve())
-                cached.setdefault(needed, set()).add(candidate)
-                queue.append(candidate)
+                resolved = candidate.resolve()
+                cached.setdefault(needed, set()).add(resolved)
+                queue.append(resolved)
 
     return sorted(extra_dirs, key=str)
 

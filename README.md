@@ -1,16 +1,9 @@
-## Bugs/Development
-infinite fable 5.2 glitch patched so quality will drop
-### todo
-- update checker shit
-### on wayland:
-- positioning (?) no tests
-
 # WalPE
 
 Animated desktop wallpapers for Linux, on X11 and on Wayland compositors with the layer
 shell. WalPE plays Wallpaper Engine scene, video and web projects, GIFs and still images.
 
-The current release is 0.15.0 "Heavy Rocks". Changes per version: [CHANGELOG.md](CHANGELOG.md).
+The current release is 0.15.4 "Akuma no Uta". Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 
@@ -102,7 +95,8 @@ More: [docs/USAGE.md](docs/USAGE.md).
 - [LIMITATIONS.md](docs/LIMITATIONS.md): known limitations, the state of testing
 - [WAYLAND.md](docs/WAYLAND.md): the Wayland backend, what differs from X11
 - [contrib/plasma](contrib/plasma/README.md): optional add-on for KDE Plasma 6 on Wayland
-  (Plasma's desktop icons over the wallpaper); not part of the build
+  (Plasma's desktop icons over the wallpaper); installed with `meson install` and can be
+  enabled from the WalPE window
 - [GPU.md](docs/GPU.md): drivers, choosing the GPU, OpenGL ES
 - [GPU-PRESENT.md](docs/GPU-PRESENT.md): `gpu.conf`, swap interval, driver hints
 - [GPU-PROFILING.md](docs/GPU-PROFILING.md): measuring WalPE's GPU use

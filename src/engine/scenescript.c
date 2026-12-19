@@ -2515,6 +2515,38 @@ static char *rewrite_module (const char *src)
                                 &q2, &used) == 4 && (q1 == '\'' || q1 == '"') && q1 == q2) {
                         g_string_append_printf (o, "const %s = __modules['%s'] || {};", alias, mod);
                         p = e + used;
+                    } else if (*k == '{') {
+                        const char *cl = strchr (k + 1, '}');
+                        if (cl && sscanf (cl + 1, " from %c%63[A-Za-z0-9_]%c%n", &q1, mod, &q2,
+                                          &used) == 3 && (q1 == '\'' || q1 == '"') && q1 == q2) {
+                            /* named imports: import { a, b as c } from 'Mod' */
+                            GString *spec = g_string_new_len (k + 1, (gssize) (cl - (k + 1)));
+                            /* replace " as " with ": " for JS destructuring */
+                            char **parts = g_strsplit (spec->str, ",", -1);
+                            g_string_truncate (spec, 0);
+                            for (int pi = 0; parts && parts[pi]; pi++) {
+                                char *item = g_strstrip (parts[pi]);
+                                if (!*item)
+                                    continue;
+                                if (spec->len)
+                                    g_string_append (spec, ", ");
+                                char a1[64], a2[64];
+                                if (sscanf (item, "%63[A-Za-z0-9_$] as %63[A-Za-z0-9_$]", a1, a2) == 2)
+                                    g_string_append_printf (spec, "%s: %s", a1, a2);
+                                else
+                                    g_string_append (spec, item);
+                            }
+                            g_strfreev (parts);
+                            g_string_append_printf (o, "const { %s } = __modules['%s'] || {};",
+                                                    spec->str, mod);
+                            g_string_free (spec, TRUE);
+                            p = cl + 1 + used;
+                        } else {
+                            g_string_append (o, "/* unsupported import */");
+                            p = e;
+                            while (*p && *p != ';' && *p != '\n')
+                                p = *p == '\'' || *p == '"' || *p == '`' ? rw_string_end (p) : p + 1;
+                        }
                     } else {
                         g_string_append (o, "/* unsupported import */");
                         p = e;
@@ -2570,8 +2602,10 @@ static JsonNode *sp_value (JsonNode *n, JsonObject *user_props)
         JsonNode *fb = json_object_get_member (b, "value");
         if (u && json_node_get_node_type (u) == JSON_NODE_OBJECT) {
             JsonObject *c = json_node_get_object (u);
-            const char *name = json_object_has_member (c, "name")
-                ? json_object_get_string_member (c, "name") : NULL;
+            JsonNode *nm = json_object_get_member (c, "name");
+            const char *name = nm && json_node_get_node_type (nm) == JSON_NODE_VALUE &&
+                               json_node_get_value_type (nm) == G_TYPE_STRING
+                ? json_node_get_string (nm) : NULL;
             JsonNode *cn = json_object_get_member (c, "condition");
             JsonNode *pv = name && user_props ? json_object_get_member (user_props, name) : NULL;
             if (!cn || !pv || json_node_get_node_type (pv) != JSON_NODE_VALUE ||

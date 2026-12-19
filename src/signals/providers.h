@@ -143,3 +143,4 @@ void walpe_sig_gnome_use_address (const char *address);
 /* for status: NULL where the provider did not start (not GNOME Shell, or
  * no extension), else what it is doing or why it reports nothing */
 const char *walpe_sig_gnome_state (void);
+const char *walpe_sig_gnome_trouble (void);

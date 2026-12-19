@@ -163,7 +163,12 @@ gboolean walpe_steam_open_item_page (const char *id, WalpeSteamPageWhere *where,
         char **envp = g_get_environ ();
         if (g_getenv ("WALPE_UI_SET_GSK"))
             envp = g_environ_unsetenv (envp, "GSK_RENDERER");
+        if (g_getenv ("WALPE_UI_SET_GDK")) {
+            envp = g_environ_unsetenv (envp, "GDK_DISABLE");
+            envp = g_environ_unsetenv (envp, "GDK_DEBUG");
+        }
         envp = g_environ_unsetenv (envp, "WALPE_UI_SET_GSK");
+        envp = g_environ_unsetenv (envp, "WALPE_UI_SET_GDK");
         envp = g_environ_unsetenv (envp, "WALPE_UI_STATS");
         /* without DO_NOT_REAP_CHILD GLib forks twice: nothing to reap, and
          * this returns as soon as the command was exec'd */

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -11,7 +12,10 @@ from pathlib import Path
 
 from runtime_targets import installed_linkable_outputs
 
-MISSING_RE = re.compile(r"^\s*(\S+)\s+=>\s+not found\s*$", re.MULTILINE)
+MISSING_RE = re.compile(
+    r"^(?:\s*(\S+)\s+=>\s+not found\s*|Error loading shared library\s+(\S+):\s+.*)$",
+    re.MULTILINE,
+)
 
 
 def main() -> int:
@@ -40,13 +44,17 @@ def main() -> int:
             failed += 1
             continue
         try:
-            result = subprocess.run([ldd, str(path)], capture_output=True, text=True, check=False)
+            clean_env = dict(os.environ)
+            clean_env.pop("LD_LIBRARY_PATH", None)
+            clean_env.pop("LD_PRELOAD", None)
+            clean_env.pop("LD_AUDIT", None)
+            result = subprocess.run([ldd, str(path)], env=clean_env, capture_output=True, text=True, check=False)
         except OSError as error:
             print("runtime-deps: could not inspect %s: %s" % (path, error), file=sys.stderr)
             failed += 1
             continue
         checked += 1
-        missing = MISSING_RE.findall(result.stdout + result.stderr)
+        missing = [a or b for a, b in MISSING_RE.findall(result.stdout + "\n" + result.stderr)]
         if missing:
             print("runtime-deps: unresolved dependencies in %s:" % path, file=sys.stderr)
             for name in missing:
