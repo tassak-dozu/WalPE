@@ -1,7 +1,7 @@
 # The WalPE extension for GNOME Shell (Wayland)
 
-Optional, and only for GNOME on Wayland. It is not part of the build: `meson` and
-`build.sh` do not know this directory, nothing of it is compiled (an extension for GNOME
+Optional, and only for GNOME on Wayland. It is not part of the build: `meson`
+does not know this directory, nothing of it is compiled (an extension for GNOME
 Shell is JavaScript), installed or loaded unless a GNOME user runs `./install.sh install`.
 On X11 and on every other desktop WalPE needs none of it, and `walpe-daemon` does nothing
 for it there: it asks for the extension in one situation only, a Wayland compositor without

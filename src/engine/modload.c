@@ -110,7 +110,7 @@ static gpointer mod_load (const char *name, const char *entry, char **why)
             if (!h) {
                 const char *dlerr = dlerror ();
                 if (dlerr && strstr (dlerr, "cannot open shared object file"))
-                    g_string_append_printf (err, "%s%s (a system library was updated; rebuild WalPE with ./build.sh)",
+                    g_string_append_printf (err, "%s%s (a system library was updated; rebuild WalPE: meson compile -C build --clean, then meson compile -C build)",
                                             err->len ? "; " : "", dlerr);
                 else
                     g_string_append_printf (err, "%s%s", err->len ? "; " : "", dlerr ? dlerr : "dlopen failed");

@@ -1,0 +1,100 @@
+name: CI
+
+# Builds WalPE from nothing the way the README says and runs its test suite, on the
+# distributions below. The tests bring their own virtual screens and draw with Mesa's
+# software renderer: this shows that WalPE builds, starts and draws on a system, not how it
+# does with a graphics card or its driver.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"   # Mondays: Arch, Fedora and Alpine move on without a commit here
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os.name }} / ${{ matrix.tests }}
+    runs-on: ${{ matrix.os.runner || 'ubuntu-24.04' }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: [unit, x11, wayland]
+        os:
+          - { name: "Ubuntu 24.04", image: "ubuntu:24.04" }
+          - { name: "Ubuntu 24.04 ARM", image: "ubuntu:24.04", runner: "ubuntu-24.04-arm" }
+          - { name: "Debian 13", image: "debian:13" }
+          # (Fedora's ffmpeg writes no H.264: the tests that make such clips skip there)
+          - { name: "Fedora", image: "fedora:latest", strict: "0" }
+          - { name: "Arch Linux", image: "archlinux:latest" }
+          - { name: "Alpine", image: "alpine:latest" }
+        include:
+          - { tests: gnome, os: { name: "GNOME (Debian 13)", image: "debian:13" }, extra: "apt-get install -y --no-install-recommends gnome-shell gjs libglib2.0-bin" }
+          - { tests: kde, os: { name: "KDE Plasma (Arch Linux)", image: "archlinux:latest" }, extra: "pacman -S --noconfirm --needed plasma-desktop plasma-workspace kwin" }
+    container:
+      image: ${{ matrix.os.image }}
+      # sway needs SYS_NICE, WebKit's sandbox and the full-disk test need namespaces of their own
+      options: --privileged --init
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install dependencies
+        run: scripts/install-deps.sh --tests --yes
+      - name: Install the desktop
+        if: matrix.extra
+        run: ${{ matrix.extra }}
+      - name: Configure
+        run: meson setup build -Dtests=true
+      - name: Build
+        run: ninja -C build programs
+      - name: Run the ${{ matrix.tests }} tests
+        env:
+          WALPE_CHECK_STRICT: ${{ matrix.os.strict || '1' }}
+        run: scripts/run-tests.sh ${{ matrix.tests }}
+      - name: Keep the logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs ${{ matrix.os.name }} ${{ matrix.tests }}
+          path: build/meson-logs/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  build:
+    name: Build / ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "clang", cc: clang }
+          - { name: "X11 only", args: "-Dwayland=disabled" }
+          - { name: "Wayland only", args: "-Dx11=disabled" }
+          - { name: "no optional parts", args: "-Dvideo=disabled -Dweb=disabled -Daudio=disabled -Dscenescript=disabled -Dtray=disabled" }
+    container: ubuntu:24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install dependencies
+        run: scripts/install-deps.sh --yes
+      - name: Install clang
+        if: matrix.cc == 'clang'
+        run: apt-get install -y --no-install-recommends clang lld
+      - name: Build
+        env:
+          CC: ${{ matrix.cc || 'gcc' }}
+        run: |
+          meson setup build ${{ matrix.args }}
+          meson compile -C build
+      - name: Install and start
+        run: |
+          meson install -C build
+          walpe-ctl help

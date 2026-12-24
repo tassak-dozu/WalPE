@@ -41,7 +41,7 @@ for d in "${WALPE_BUILD:-}" "$here/build" "./build" "$here" "."; do
 done
 if [ -z "$B" ]; then
     echo "walpe-collect: walpe-daemon and walpe-ctl were not found: not in build/, not next to this script." >&2
-    echo "In the WalPE folder (the one that holds build/) run it after ./build.sh; WALPE_BUILD=<dir>" >&2
+    echo "In the WalPE folder (the one that holds build/) run it after the build; WALPE_BUILD=<dir>" >&2
     echo "names another directory that has the two programs." >&2
     exit 1
 fi

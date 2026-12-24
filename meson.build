@@ -145,7 +145,7 @@ endif
 #             (its earlier name, kept for existing scripts).
 #   alderlake: x86-64 only (a configure error elsewhere): the maintainer's
 #             Gentoo make.conf COMMON_FLAGS minus -O3 (= optimization=3
-#             above); `./build.sh --tuning=alderlake`. The binary only runs
+#             above); `-Dnative_tuning=alderlake`. The binary only runs
 #             on Alder Lake-class Intel CPUs (AVX2/FMA/BMI/SHSTK...). This
 #             was the default of earlier builds.
 #   native:   the CPU of the machine that builds: -march=native on x86,
@@ -212,28 +212,12 @@ ffmpeg_opt = get_option('video')
 # This is separate from default_library: WalPE still builds .so modules.
 static_deps = get_option('static_deps')
 
-# Some shared libraries have private, versioned companion DSOs in nested
-# library directories that are not in ld.so.cache (PulseAudio is one example).
-# build.sh first links the actual WalPE outputs, follows their DT_NEEDED graph
-# with wildcard lib*.so* discovery and exact DT_SONAME verification, then
-# reconfigures with the discovered directories. DT_RPATH is used rather than
-# DT_RUNPATH because it is inherited while resolving indirect dependencies.
-# This option is internal and populated by scripts/update-private-runtime-dirs.py.
-private_runtime_dirs = []
-have_private_runtime_scan = false
-if host_machine.system() == 'linux' and not meson.is_cross_build()
-  runtime_python = find_program('python3')
-  runtime_readelf = find_program('readelf')
-  runtime_ldd = find_program('ldd')
-  have_private_runtime_scan = true
-  private_runtime_text = get_option('private_runtime_dirs').strip()
-  if private_runtime_text != ''
-    private_runtime_dirs = private_runtime_text.split(':')
-    add_project_link_arguments(
-      ['-Wl,--disable-new-dtags', '-Wl,-rpath,' + private_runtime_text],
-      language: 'c')
-    message('Private runtime library directories: ' + private_runtime_text)
-  endif
+# The daemon loads its modules only from files and directories that not everybody can write
+# to (src/engine/modload.c): under a umask like 000 the build directory would be refused.
+umask_probe = run_command('sh', '-c', 'umask', check: false).stdout().strip()
+if umask_probe != '' and umask_probe.substring(-1) in ['0', '1', '4', '5']
+  warning('umask ' + umask_probe + ' lets everybody write to the build directory: walpe-daemon will ' +
+          'not load its video and web modules from there. Run "umask 022" and set up a new build directory.')
 endif
 
 # The oldest release of each library that the code compiles against, named
@@ -881,7 +865,7 @@ signals_dep = declare_dependency(link_with: signals_lib, include_directories: in
 # one tool is built by its name (`ninja -C build sceneshot`), and - meson
 # puts every program a test() names into its default target, whatever
 # build_by_default says - a plain `ninja` or `meson install` builds every
-# test program too; ./build.sh builds the alias target `programs` (the
+# test program too; `ninja -C build programs` builds the alias target (the
 # installed programs, at the end of this file) in both cases.
 # The test parts of this file stand between `if with_tests` and
 # `endif  # with_tests`; their lines are not indented.
@@ -1151,15 +1135,6 @@ test('linkage', find_program('sh'),
          have_x11 or have_webhost_x11 ? 'x11' : 'nox11', dynlist,
          static_deps ? 'static' : 'shared'],
   depends: linkage_deps, timeout: 60)
-
-# The runtime path scanner uses wildcard discovery but accepts only a file
-# whose ELF SONAME exactly matches a DT_NEEDED entry. This fixture covers a
-# synthetic versioned private DSO in a non-default directory.
-if have_private_runtime_scan
-  test('private-library-discovery', runtime_python,
-    args: [files('tests/private_libdir_test.py'), runtime_readelf.full_path()] + cc.cmd_array(),
-    timeout: 60)
-endif
 
 # docs/ENVIRONMENT.md names every variable of WalPE's own that a test
 # program (tests/*.c) or a check script (scripts/*.py) reads from its
@@ -2224,7 +2199,7 @@ if lifecheck_py.found() and have_x11
     # Needs to mount that tmpfs: done as root, or in a user namespace of the
     # check's own (unshare). Skipped (77), with a line that says why, where
     # neither is allowed, and without Xvfb or an ffmpeg program that has
-    # -readrate.
+    # the filter arealtime.
     test('daemon-lowdisk', lifecheck_py,
       args: ['-I', meson.current_source_dir() / 'scripts/lowdiskcheck.py',
              '--build', meson.current_build_dir()],
@@ -2837,7 +2812,7 @@ if have_web
     section: 'Sound of web wallpapers', bool_yn: true)
 endif
 
-# What ./build.sh builds: the installed programs and modules, nothing else.
+# `ninja -C build programs`: the installed programs and modules, nothing else.
 # (In a build directory with -Dtests=true a plain `ninja -C build` also
 # builds every test program: meson adds the programs of all test()s to its
 # default target whatever their build_by_default says.)

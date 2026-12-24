@@ -1,7 +1,7 @@
 # The WalPE add-on for KDE Plasma 6 (Wayland)
 
-Optional, and only for Plasma on Wayland. It is not part of the build: `meson` and
-`build.sh` do not know this directory, nothing of it is compiled, installed or loaded
+Optional, and only for Plasma on Wayland. It is not part of the build: `meson`
+does not know this directory, nothing of it is compiled, installed or loaded
 unless a Plasma user runs `./install.sh install`. On X11 and on every other desktop WalPE
 needs none of it.
 

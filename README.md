@@ -23,17 +23,20 @@ own copy of Wallpaper Engine for their effects
 
 ## Get started
 
-Install the [dependencies](docs/BUILDING.md#dependencies), then:
-
 ```sh
-git clone https://github.com/zKBTuran/WalPE
+git clone https://github.com/tassak-dozu/WalPE
 cd WalPE
-./build.sh
+scripts/install-deps.sh
+meson setup build
+meson compile -C build
 ./build/walpe
 ```
 
 That opens the library window: pick a wallpaper and it starts playing. Nothing has to be
 installed.
+
+`install-deps.sh` knows Debian, Ubuntu, Fedora, Arch, Alpine, Gentoo and the systems built on
+them. On anything else, install the [dependencies](docs/BUILDING.md#dependencies) yourself.
 
 To have WalPE start when you log in, see
 [Starting with the session](docs/USAGE.md#starting-with-the-session).

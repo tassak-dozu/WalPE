@@ -4,6 +4,17 @@ What changed in each released version of WalPE, newest first, written for people
 it. Version numbers are `0.<minor>.<patch>`; every release is tagged `v<version>` in git.
 Release names are album titles by the band Boris, one per release.
 
+## Unreleased
+
+- **Building:** `build.sh` is gone. WalPE builds with plain Meson (`meson setup build`,
+  `meson compile -C build`), and `scripts/install-deps.sh` installs what that needs on Debian,
+  Ubuntu, Fedora, Arch, Alpine, Gentoo and the systems built on them. `--tuning=<value>` is now
+  `-Dnative_tuning=<value>`. The search for private library directories that `build.sh` did after
+  the first link went with it. This also ends a false failure on Alpine Linux, where a
+  build that was fine was reported as broken.
+- **Render on CPU** works on systems without libglvnd, such as Alpine Linux. WalPE said there
+  that Mesa was not installed and went on rendering on the GPU.
+
 ## 0.15.4 "Akuma no Uta"
 
 Bug-fix release across the daemon, Wayland/X11 backends, rendering/media engine, UI/tray/CLI,

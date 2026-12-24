@@ -41,7 +41,8 @@ int walpe_sw_env_override (const char *value);
 
 /* The variables of software mode as key, value, key, value, ..., NULL
  * (g_strfreev). LP_NUM_THREADS is left out when `keep_lp_threads` (the
- * user set it). */
+ * user set it), the vendor file when it is NULL (no libglvnd: libEGL is
+ * Mesa's own). */
 char **walpe_sw_env_pairs (const char *vendor_json, int threads, gboolean keep_lp_threads);
 
 /* `env` (g_get_environ() form, consumed) with the pairs applied */

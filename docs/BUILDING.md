@@ -7,25 +7,26 @@ install it, and the notices that have to accompany its binaries. Using it is in
 ## Build
 
 ```sh
-./build.sh                     # generic build: meson setup (or --reconfigure) build, then ninja
-./build.sh --tuning=alderlake  # the same with -march=alderlake and friends (see below)
-# or by hand:
+scripts/install-deps.sh        # the packages the build needs (Debian, Ubuntu, Fedora, Arch, Alpine,
+                               # Gentoo and what is built on them); or by hand, see Dependencies
 meson setup build
-ninja -C build programs        # the installed programs (all a plain `ninja -C build` builds, unless the tests are on)
+meson compile -C build
+./build/walpe                  # runs from the build directory
 ```
 
-`build.sh` (POSIX sh) runs ninja with as many jobs as the machine has CPUs (`-j <CPUs> -l
-<CPUs + 2>`); `WALPE_JOBS` / `WALPE_LOAD` override `-j` / `-l`, `WALPE_BUILDDIR` the build
-directory (default `build` in the source directory; a relative path counts from where the
-script is called). `--tuning=<value>` is passed on as `-Dnative_tuning=<value>`,
-every other argument goes to `meson setup` (`./build.sh -Dweb=disabled`). An existing build
-directory is reconfigured, not wiped, and keeps the options it was set up with.
-`build.sh` builds the installed programs only (the ninja target `programs`). **The tests
-and the developer tools are not part of a build unless you ask for them**: a build
-directory has no test program, no test and no tool until it is set up with `-Dtests=true`
-(`./build.sh -Dtests=true`, or `meson configure build -Dtests=true` for a directory that
-exists; [Tests](DEVELOPMENT.md#tests)). Without it `ninja -C build`, `meson compile` and `meson
+Options go to `meson setup` (`meson setup build -Dweb=disabled`), or to `meson configure
+build` for a directory that exists; `meson setup --wipe build` starts over with the same
+options. `meson compile` uses every CPU, `-j <n>` names another number of jobs.
+
+**The tests and the developer tools are not part of a build unless you ask for them**: a
+build directory has no test program, no test and no tool until it is set up with
+`-Dtests=true` ([Tests](DEVELOPMENT.md#tests)). Without it `meson compile` and `meson
 install` build what is installed and nothing else.
+
+After an update of the system's libraries a module can fail to load ("cannot open shared
+object file"). `meson compile -C build --clean`, then `meson compile -C build`, links
+everything again. The build directory must not be writable by everybody, the daemon loads
+no module from such a place: `meson setup` warns when the umask would make it so.
 
 The default is a release build (`-O3`, `NDEBUG`, LTO, hardening flags) with **generic CPU
 tuning**: the binaries run on any CPU of the architecture they were built for.
@@ -52,24 +53,10 @@ those archive sets and reports an actionable error when they cannot be linked in
 On systems with static FFmpeg/LZ4/QuickJS archives, you can enable static private linking with
 `-Dstatic_deps=true`.
 
-On a native Linux build, `build.sh` also discovers versioned *private* shared-library directories
-automatically after the first link. It examines every installed WalPE executable and module, follows
-their ELF `DT_NEEDED` graph, and searches nested library directories with version-agnostic
-`lib*.so*` globs. A candidate is accepted only when its ELF `DT_SONAME` exactly matches the
-requested dependency. Only matching directories are added to the binaries' inherited ELF
-`DT_RPATH` (not `DT_RUNPATH`, so indirect transitive dependencies are covered too). This handles distro layouts such as
-PulseAudio's private `libpulsecommon-<release>.so` without hardcoding a PulseAudio release or
-adding every plugin directory to the search path; a wildcard never substitutes an
-ABI-incompatible version. After a library update or downgrade, run
-`./build.sh` again: it reruns discovery and relinks the installed executables/modules against the
-current archives and shared-library SONAMEs without recompiling unchanged source files.
-The build then checks all installed executable/module outputs for unresolved shared dependencies. Cross builds
-skip the host scan; target library paths must come from the cross toolchain/sysroot.
-
 ## Dependencies
 
-A C compiler (GCC or clang), meson, ninja, pkg-config, Python 3, `readelf` from binutils,
-`ldd` (native Linux builds), and GLib's `glib-compile-resources` (the window's stylesheet is compiled into the program;
+A C compiler (GCC or clang), meson, ninja, pkg-config, Python 3, `readelf` and `nm` from binutils (one test),
+and GLib's `glib-compile-resources` (the window's stylesheet is compiled into the program;
 Debian and Ubuntu have it in
 `libglib2.0-dev-bin`, which `libglib2.0-dev` asks for, Arch in `glib2`). Package names are
 Gentoo's; the pkg-config module is what `meson setup` looks for, to map them to another
@@ -287,7 +274,7 @@ on either system.
 | `-Dx11=auto\|enabled\|disabled` | `auto` | the daemon's X11 backend: built when its libraries are found / configure fails when they are not / not built. `disabled` also leaves the X11 page host out of the web module: `walpe-daemon` and `walpe-web.so` then use no X library |
 | `-Dwayland=auto\|enabled\|disabled` | `auto` | the daemon's Wayland backend (layer shell), likewise. `disabled` also leaves out the Wayland pause providers and the private page host |
 | `-Dnative_tuning=generic` | default | no `-march`, `-mtune` or cache parameters, `-pipe` only. `off` is another name for it |
-| `-Dnative_tuning=alderlake` | | `./build.sh --tuning=alderlake`: `-march=alderlake -mabm -mno-kl -mno-pconfig -mno-sgx -mno-widekl -mshstk --param=l1-cache-line-size=64 --param=l1-cache-size=32 --param=l2-cache-size=18432 -pipe`. **Such a build only runs on Alder Lake-class Intel CPUs** (12th generation Core and newer) and may die with "Illegal instruction" elsewhere |
+| `-Dnative_tuning=alderlake` | | for the maintainer's machine: `-march=alderlake -mabm -mno-kl -mno-pconfig -mno-sgx -mno-widekl -mshstk --param=l1-cache-line-size=64 --param=l1-cache-size=32 --param=l2-cache-size=18432 -pipe`. **Such a build only runs on Alder Lake-class Intel CPUs** (12th generation Core and newer) and may die with "Illegal instruction" elsewhere |
 | `-Dnative_tuning=native` | | `-march=native -pipe` (`-mcpu=native` on aarch64); an error if the compiler rejects it, and refused in a cross build |
 | `-Dnative_tuning=auto` | | `-march=native -pipe` if the compiler accepts it, else `-pipe` only |
 | `-Dhardening=true` | default | stack protector, stack clash and control-flow protection, `_FORTIFY_SOURCE`, format-security errors, full RELRO and immediate binding |
@@ -297,8 +284,8 @@ on either system.
 | `-Dfuzz=enabled` | `disabled` | the libFuzzer targets of `tests/fuzz`: needs clang (`CC=clang`), to be combined with `-Db_sanitize=address,undefined -Db_lundef=false`. A developer tool, never part of a normal build |
 
 ```sh
-./build.sh -Dwayland=disabled                  # the X11-only build, as the 0.12 releases are
-./build.sh -Dx11=disabled                      # Wayland only, no X in walpe-daemon and walpe-web.so
+meson setup build -Dwayland=disabled           # the X11-only build, as the 0.12 releases are
+meson setup build -Dx11=disabled               # Wayland only, no X in walpe-daemon and walpe-web.so
                                                # (what a system without libX11 builds by itself)
 ```
 
@@ -362,12 +349,12 @@ every monitor loads its wallpaper again as at a start. The video module stays lo
 > memory ordering has seen WalPE, and there is no speed figure. Treat all of this section
 > as expected to work, and report.
 
-**Building on the ARM machine** is the same as on x86-64: `./build.sh -Dtests=true`, then
-`meson test -C build`. `--tuning=native` tunes for the CPU that builds (`-mcpu=native`; the binary
-may not run on another ARM CPU), `--tuning=alderlake` is refused. Packages by their
+**Building on the ARM machine** is the same as on x86-64: `meson setup build -Dtests=true`, then
+`meson test -C build`. `-Dnative_tuning=native` tunes for the CPU that builds (`-mcpu=native`; the binary
+may not run on another ARM CPU), `-Dnative_tuning=alderlake` is refused. Packages by their
 Debian 13 / Ubuntu 24.04 names (the dependency table above has the pkg-config modules).
 The list was used as it stands on Ubuntu 24.04 for arm64 (in the emulated machine,
-installed with `--no-install-recommends`): `./build.sh -Dtests=true` configured with
+installed with `--no-install-recommends`): a build with `-Dtests=true` configured with
 both backends and every optional part and built the programs with 0 warnings. Nothing
 was checked for Fedora, Arch Linux ARM or Raspberry Pi OS, whose GTK 4 and WebKitGTK can
 be older:
@@ -509,8 +496,7 @@ software renderer, also emulated). The same tree passes 154 of 154 tests on x86-
 CPU with pointer authentication, BTI and SVE; 2 CPUs, 3.5 GB; Ubuntu 24.04.5 for arm64,
 kernel 6.8 with 4 KiB pages; Mesa 25.2.8, software renderer; no GPU):
 
-- Built there from a source archive with the package list above: `./build.sh
-  -Dtests=true`, the programs with LTO, 0 warnings (33 minutes). The test programs were
+- Built there from a source archive with the package list above: `-Dtests=true`, the programs with LTO, 0 warnings (33 minutes). The test programs were
   not built there: each is linked with LTO, at 1.4 build steps a minute that is close to
   four hours. The tests that ran in the machine are the cross build's programs (the same
   compiler version and options), copied in.
@@ -557,8 +543,9 @@ speed.
 ## Install
 
 ```sh
-./build.sh --prefix=$HOME/.local     # choose the prefix at setup time
-meson install -C build               # binaries to <prefix>/bin, modules to <prefix>/<libdir>/walpe
+meson setup build --prefix=$HOME/.local   # choose the prefix at setup time
+meson compile -C build
+meson install -C build                    # binaries to <prefix>/bin, modules to <prefix>/<libdir>/walpe
 ```
 
 The two XDG autostart entries go to `<sysconfdir>/xdg/autostart`, and desktops read
@@ -570,7 +557,7 @@ directory copy `data/walpe-autostart.desktop` and `data/walpe-tray-autostart.des
 `walpe-tray.desktop`) to `~/.config/autostart/` if you want them.
 
 `meson install` first runs a plain `ninja`. In a build directory without the tests that
-builds nothing `build.sh` has not built. In one set up with `-Dtests=true` it builds
+builds nothing new after `meson compile`. In one set up with `-Dtests=true` it builds
 every test program as well: `meson install -C build --no-rebuild` installs without that.
 
 Or run from the build directory, or copy by hand: `walpe-daemon`, `walpe`, `walpe-ctl`,
@@ -646,7 +633,7 @@ of an unchanged tree compiles nothing and gives the same bytes; a new commit com
 `src/common/sourceid.c` again and links the three programs that show the id.
 
 The package is the build of this file with the prefix `/usr`, and differs from
-`./build.sh` and `meson install` in this:
+`meson compile` and `meson install` in this:
 
 - **Nothing is left out without a word.** Every optional part is asked for by name, and
   the parts meson finds by themselves (XInput2, RandR, the pointer image, both page hosts
@@ -676,7 +663,7 @@ The package is the build of this file with the prefix `/usr`, and differs from
 - **The documents are in `/usr/share/doc/walpe`**, the licence texts in
   `/usr/share/licenses/walpe`.
 - **The compiler flags are those of `/etc/makepkg.conf`**, after the project's own: Arch's
-  file says `-O2` where `./build.sh` builds with `-O3`.
+  file says `-O2` where the project's own build has `-O3`.
 
 QuickJS, which runs the scripts of scene wallpapers and is linked statically, is in none
 of Arch's repositories: the AUR has `quickjs`, which has to be installed before `makepkg`

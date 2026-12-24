@@ -124,6 +124,12 @@ static void test_threads_env (void)
     for (int i = 0; pairs[i]; i += 2)
         CHECK (strcmp (pairs[i], "LP_NUM_THREADS") != 0);
     g_strfreev (pairs);
+    /* no vendor file (a system without libglvnd): the rest of the environment, not that */
+    pairs = walpe_sw_env_pairs (NULL, 6, FALSE);
+    CHECK (pairs[0] && !strcmp (pairs[0], "LIBGL_ALWAYS_SOFTWARE"));
+    for (int i = 0; pairs[i]; i += 2)
+        CHECK (strcmp (pairs[i], "__EGL_VENDOR_LIBRARY_FILENAMES") != 0);
+    g_strfreev (pairs);
 }
 
 static void test_probe (void)
