@@ -1426,7 +1426,10 @@ def case_backend(env, W):
                                         ("x11", "wayland", "wayland", "WALPE_BACKEND"),
                                         ("wayland", "x11", "x11", "WALPE_BACKEND")):
             what = f"backend (config {conf or '-'}, {BACKEND_ENV} {var or '-'})"
-            extra = {"DISPLAY": x.display}          # (the X screen is one monitor of 640x360 as it is)
+            extra = {"DISPLAY": x.display}
+            if want == "x11":
+                # (one monitor, as large as the screen: Xvfb 26.1 says 1280x1024 whatever its -screen is)
+                extra["WALPE_MONITORS"] = "640x360+0+0"
             if var:
                 extra[BACKEND_ENV] = var
             if not start(env, [("A", 640, 360, 0, 0)], what, extra=extra, config={BACKEND_KEY: conf} if conf else {}):
