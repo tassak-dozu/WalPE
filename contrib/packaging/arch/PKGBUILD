@@ -19,7 +19,7 @@
 # meson finds by themselves (XInput2, RandR, the pointer image and the two page hosts of
 # web wallpapers, the sound plugin of web wallpapers) are checked after the configure step.
 # The compiler flags of /etc/makepkg.conf are used as makepkg hands them out, after the
-# project's: with Arch's own file that means -O2 where ./build.sh gives -O3.
+# project's: with Arch's own file that means -O2 where the project's own build has -O3.
 
 # SceneScript (the scripts of scene wallpapers: clocks, toggles, values that follow the
 # sound) runs in QuickJS, which WalPE links statically. Arch's repositories have no package
@@ -150,7 +150,7 @@ build() {
     echo "PKGBUILD: the installed QuickJS is older than the 2024-01-13 release (docs/SECURITY.md): wallpaper scripts would run in it" >&2
     return 1
   fi
-  # as many compile jobs as ./build.sh would start: WALPE_JOBS, else the -j of MAKEFLAGS
+  # as many compile jobs as asked for: WALPE_JOBS, else the -j of MAKEFLAGS
   # (/etc/makepkg.conf), else ninja's own choice
   local jobs=${WALPE_JOBS:-}
   [[ -n $jobs || ! ${MAKEFLAGS:-} =~ (^|[[:space:]])-j[[:space:]]*([0-9]+) ]] || jobs=${BASH_REMATCH[2]}

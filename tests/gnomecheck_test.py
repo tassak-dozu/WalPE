@@ -4,7 +4,7 @@
 What scripts/gnomecheck.py decides before it starts anything, without a GNOME Shell:
   - its case "socket-bound" in a build directory without gnome-caller-test: skipped
     with a reason where the build knows no such target (a build without the tests,
-    the default of ./build.sh; the case FAILED there and the script ended with 1),
+    the default; the case FAILED there and the script ended with 1),
     failed where build.ninja has the target and the program is not there;
   - the directory its private one is made in: TMPDIR, /tmp where that is not set,
     is no directory or is too long for the sockets (it was /tmp whatever TMPDIR said).

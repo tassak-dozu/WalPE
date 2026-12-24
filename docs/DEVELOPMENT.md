@@ -66,8 +66,8 @@ Things the code relies on:
 ## Tests
 
 ```sh
-./build.sh -Dtests=true        # or: meson setup build -Dtests=true; an existing directory:
-                               #     meson configure build -Dtests=true
+scripts/install-deps.sh --tests  # also what the tests start: Xvfb, sway, ffmpeg ...
+meson setup build -Dtests=true # an existing directory: meson configure build -Dtests=true
 meson test -C build            # everything (builds the test programs first)
 meson test -C build config ctl # single tests (builds only what they need)
 ```
@@ -75,8 +75,13 @@ meson test -C build config ctl # single tests (builds only what they need)
 The tests are off by default (`-Dtests=false`): such a build directory has no test and
 no test program, and `meson test` says "No tests defined." there. `-Dtests=true` adds
 the tests, their programs and the developer tools (`ninja -C build sceneshot`) to the
-build directory; `./build.sh` still builds the installed programs only, and `meson
+build directory; `ninja -C build programs` builds the installed programs only, and `meson
 configure build -Dtests=false` takes them out again.
+
+GitHub runs the suite for every push and pull request (`.github/workflows/ci.yml`): on
+Ubuntu (x86-64 and a real arm64 machine), Debian, Fedora, Arch and Alpine, on virtual X11 and
+Wayland screens, and on private GNOME and KDE Plasma sessions. `scripts/run-tests.sh <group>`
+is what it runs, and runs the same groups by hand.
 
 Tests that need a display start their own, tests that need OpenGL use EGL's surfaceless
 platform or a software device and skip (exit 77) without one; a test that also has checks

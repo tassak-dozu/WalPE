@@ -478,7 +478,7 @@ def case_pkill(shell, build):
 def caller_missing(build):
     """The case "socket-bound" needs gnome-caller-test, which only a build with the tests
     (-Dtests=true) has, and only once it was built. A build that knows no such target - the
-    default one of ./build.sh - skips the case: a string, the reason. A build that knows the
+    default one - skips the case: a string, the reason. A build that knows the
     target and has no program fails it (a list): there the program should be."""
     target = False
     try:
