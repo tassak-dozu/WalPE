@@ -7,8 +7,8 @@ The first time a video with a sound track is heard, ffmpeg takes the track out i
 cache (~/.cache/walpe/video, FLAC). That is not begun, and is stopped, when less than
 WALPE_CONVERT_FREE_MB (256) MiB are free where the cache is. Here the cache's video folder
 is a small file system of its own (a tmpfs of 32 MiB), the clip is ten minutes of noise
-(about 50 MiB of FLAC), and the daemon's `ffmpeg` is a script that hands the real one a
-reading rate (-readrate), so that the track grows by a few MiB a second on any machine.
+(about 50 MiB of FLAC), and the daemon's `ffmpeg` is a script that paces the
+real one (the filter arealtime), so that the track grows by a few MiB a second on any machine.
 Uses the harness of scripts/lifecheck.py (private Xvfb, private daemon with its own XDG
 dirs, sound into the null device): nothing of the user's is read or written.
 
@@ -26,7 +26,7 @@ Needs a file system of a chosen size, that is: to mount one. As root the tmpfs i
 mounted directly (and unmounted at the end); otherwise the check runs itself again in a
 user namespace of its own (unshare --user --map-root-user --mount), where the mount is
 allowed and ends with the check. Where neither can be had - and without Xvfb, the video
-module, an ffmpeg program that knows -readrate and writes the clip - the check is
+module, an ffmpeg program that has arealtime and writes the clip - the check is
 skipped (exit status 77) and says why in one line.
 """
 import os, shutil, subprocess, sys, time
@@ -323,13 +323,13 @@ def main():
     if not real:
         return say_skip("needs the ffmpeg program")
     try:
-        full_help = subprocess.run([real, "-hide_banner", "-h", "full"], stdin=subprocess.DEVNULL,
-                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60).stdout
+        known = b"speed" in subprocess.run([real, "-hide_banner", "-h", "filter=arealtime"], stdin=subprocess.DEVNULL,
+                                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60).stdout
     except (OSError, subprocess.TimeoutExpired):
-        full_help = b""
-    if b"-readrate" not in full_help:
-        return say_skip("the ffmpeg program here has no -readrate (FFmpeg 5.0 or later), and without it the "
-                        "track is written faster than the free disk is looked at")
+        known = False
+    if not known:
+        return say_skip("the ffmpeg program here has no filter arealtime, and without it the track is written "
+                        "faster than the free disk is looked at")
     parent = os.path.dirname(os.path.abspath(tmp)) if tmp else (os.environ.get("TMPDIR") or "/tmp")
     why = can_mount(parent)
     if why:
@@ -362,12 +362,20 @@ def main():
         if total < (FS_MB + 8) << 20 or total > (ROOM_MB - FLOOR_MB - 8) << 20:
             return say_skip("the clip's track is %.1f MiB of FLAC here: not between %d and %d, which the sizes "
                             "of this check are made for" % (total / (1 << 20), FS_MB + 8, ROOM_MB - FLOOR_MB - 8))
-        # the daemon's ffmpeg: the real one at 40 times the clip's pace (3 to 4 MiB of track a second).
-        # Newer releases (seen with 8.1 and 9.1) fall to twice the pace, for the video stream that
-        # nothing reads, unless they may catch up faster
-        pace = "-readrate 40" + (" -readrate_catchup 1000" if b"-readrate_catchup" in full_help else "")
+        # the daemon's ffmpeg: the real one at 40 times the clip's pace (3 to 4 MiB of track a second),
+        # the filter put before the last argument, the file that is written. (Not -readrate: with FFmpeg
+        # 8.1 and 9.1 it falls to twice the clip's pace, or with -readrate_catchup writes in bursts)
         bindir = os.path.join(env.tmp, "paced")
-        lc.put(os.path.join(bindir, "ffmpeg"), "#!/bin/sh\nexec '%s' %s \"$@\"\n" % (real, pace))
+        lc.put(os.path.join(bindir, "ffmpeg"), """#!/bin/sh
+n=$#
+for a in "$@"; do
+    shift
+    n=$((n - 1))
+    [ $n -gt 0 ] || set -- "$@" -af arealtime=speed=40
+    set -- "$@" "$a"
+done
+exec '%s' "$@"
+""" % real)
         os.chmod(os.path.join(bindir, "ffmpeg"), 0o755)
         os.makedirs(cache, mode=0o700)
         err = mount_tmpfs(cache, FS_MB)

@@ -2199,7 +2199,7 @@ if lifecheck_py.found() and have_x11
     # Needs to mount that tmpfs: done as root, or in a user namespace of the
     # check's own (unshare). Skipped (77), with a line that says why, where
     # neither is allowed, and without Xvfb or an ffmpeg program that has
-    # -readrate.
+    # the filter arealtime.
     test('daemon-lowdisk', lifecheck_py,
       args: ['-I', meson.current_source_dir() / 'scripts/lowdiskcheck.py',
              '--build', meson.current_build_dir()],

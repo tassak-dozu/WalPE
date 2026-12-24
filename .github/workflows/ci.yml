@@ -60,11 +60,12 @@ jobs:
           WALPE_CHECK_STRICT: ${{ matrix.os.strict || '1' }}
         run: scripts/run-tests.sh ${{ matrix.tests }}
       - name: Keep the logs
-        if: failure()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: logs ${{ matrix.os.name }} ${{ matrix.tests }}
           path: build/meson-logs/
+          retention-days: 14
           if-no-files-found: ignore
 
   build:
