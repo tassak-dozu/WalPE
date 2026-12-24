@@ -7,8 +7,8 @@ install it, and the notices that have to accompany its binaries. Using it is in
 ## Build
 
 ```sh
-scripts/install-deps.sh        # the packages the build needs (Debian, Ubuntu, Fedora, Arch, Alpine
-                               # and what is built on them); or by hand, see Dependencies
+scripts/install-deps.sh        # the packages the build needs (Debian, Ubuntu, Fedora, Arch, Alpine,
+                               # Gentoo and what is built on them); or by hand, see Dependencies
 meson setup build
 meson compile -C build
 ./build/walpe                  # runs from the build directory

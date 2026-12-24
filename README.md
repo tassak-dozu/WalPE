@@ -35,8 +35,8 @@ meson compile -C build
 That opens the library window: pick a wallpaper and it starts playing. Nothing has to be
 installed.
 
-`install-deps.sh` knows Debian, Ubuntu, Fedora, Arch, Alpine and the systems built on them.
-On anything else, install the [dependencies](docs/BUILDING.md#dependencies) yourself.
+`install-deps.sh` knows Debian, Ubuntu, Fedora, Arch, Alpine, Gentoo and the systems built on
+them. On anything else, install the [dependencies](docs/BUILDING.md#dependencies) yourself.
 
 To have WalPE start when you log in, see
 [Starting with the session](docs/USAGE.md#starting-with-the-session).

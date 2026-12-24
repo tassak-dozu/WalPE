@@ -8,7 +8,7 @@ Release names are album titles by the band Boris, one per release.
 
 - **Building:** `build.sh` is gone. WalPE builds with plain Meson (`meson setup build`,
   `meson compile -C build`), and `scripts/install-deps.sh` installs what that needs on Debian,
-  Ubuntu, Fedora, Arch, Alpine and the systems built on them. `--tuning=<value>` is now
+  Ubuntu, Fedora, Arch, Alpine, Gentoo and the systems built on them. `--tuning=<value>` is now
   `-Dnative_tuning=<value>`. The search for private library directories that `build.sh` did after
   the first link went with it. This also ends a false failure on Alpine Linux, where a
   build that was fine was reported as broken.

@@ -1,7 +1,7 @@
 #!/bin/sh
 # install-deps.sh [--tests] [--yes]
 # Installs the packages WalPE is built with, every optional part included, on Debian, Ubuntu,
-# Fedora, Arch, Alpine and the systems built on them. docs/BUILDING.md says what each is for.
+# Fedora, Arch, Alpine, Gentoo and the systems built on them. docs/BUILDING.md says what each is for.
 #   --tests   also what the test suite starts: virtual screens, a sound server, ffmpeg ...
 #   --yes     do not ask before installing
 set -eu
@@ -34,6 +34,7 @@ for id in $ID $ID_LIKE; do
 	fedora) family=fedora ;;
 	arch) family=arch ;;
 	alpine) family=alpine ;;
+	gentoo) family=gentoo ;;
 	*) continue ;;
 	esac
 	break
@@ -95,6 +96,24 @@ alpine)
 		unzip pulseaudio pulseaudio-utils
 	[ $yes = 1 ] || set -- -i "$@"
 	as_root apk add "$@"
+	;;
+gentoo)
+	# the Gentoo tree has no QuickJS WalPE builds with: without it scripts in scene wallpapers
+	# stay still (docs/BUILDING.md, "Dependencies")
+	set -- dev-build/meson dev-build/ninja virtual/pkgconfig dev-lang/python dev-vcs/git \
+		dev-libs/glib dev-libs/json-glib x11-libs/gdk-pixbuf x11-libs/pango \
+		media-libs/fontconfig media-libs/libepoxy media-libs/libglvnd media-libs/mesa \
+		app-arch/lz4 gui-libs/gtk:4 \
+		x11-libs/libX11 x11-libs/libXext x11-libs/libXinerama x11-libs/libXi \
+		x11-libs/libXrandr x11-libs/libXrender dev-libs/wayland dev-util/wayland-scanner \
+		media-video/ffmpeg net-libs/webkit-gtk:6 net-libs/libsoup:3.0 media-libs/gstreamer \
+		media-libs/libpulse media-libs/gst-plugins-base media-libs/gst-plugins-good \
+		media-plugins/gst-plugins-libav
+	[ $tests = 0 ] || set -- "$@" x11-base/xorg-server x11-misc/xdotool x11-apps/xrandr \
+		gui-wm/sway gui-apps/grim gui-apps/wl-clipboard sys-apps/dbus sys-process/procps \
+		app-arch/unzip media-fonts/dejavu media-sound/pulseaudio-daemon
+	[ $yes = 1 ] || set -- --ask "$@"
+	as_root emerge --noreplace "$@"
 	;;
 *)
 	echo "install-deps: no package list for this system (${ID:-unknown}). What WalPE needs:" >&2

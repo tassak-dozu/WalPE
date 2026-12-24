@@ -2169,6 +2169,19 @@ def fullscreen_one(env, W, gui):
     env.stop_daemon()
 
 
+def sway_keeps_the_old_output(env):
+    """sway 1.10 sends no output_enter (wlr-foreign-toplevel-management) for a window that is
+    moved to another output: no client can know where it is. 1.9 and 1.12 send it."""
+    if env.display.kind != "sway":
+        return False
+    try:
+        said = subprocess.run(["sway", "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, timeout=20).stdout.decode(errors="replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return bool(re.search(r"\b1\.10(\.\d+)?\b", said))
+
+
 def case_fullscreen(env, W):
     gui = os.path.join(env.build, "walpe")
     if not os.path.exists(gui):
@@ -2263,21 +2276,26 @@ def case_fullscreen(env, W):
               {k: st.get(k) for k in ("fullscreen", "fullscreen_pause")})
         rule = (st.get("pause_rules") or {}).get("pause_fullscreen") or {}
         check("note" not in rule, "fullscreen: no note about every monitor pausing", rule)
-        put(b)
-        is_state([False, True], [False, True], "the window moved to the second output")
+        if sway_keeps_the_old_output(env):
+            print("skip fullscreen: the window moved to the second output (this sway goes on naming the first one)")
+            on, other = [True, False], b
+        else:
+            put(b)
+            on, other = [False, True], a
+            is_state(on, on, "the window moved to the second output")
         # every monitor, as before the rule looked at outputs
         code, rep = env.ctl("set", "fs_all=on")
         check(code == 0 and bool(rep and rep.get("ok")), "fullscreen: walpe-ctl set fs_all=on is taken", rep)
-        is_state([False, True], [True, True], "pause_fullscreen_all on: both outputs pause")
+        is_state(on, [True, True], "pause_fullscreen_all on: both outputs pause")
         env.ctl("set", "fs_all=off")
-        is_state([False, True], [False, True], "pause_fullscreen_all off: the first output runs again")
-        # the focus leaves the window (to the empty first output): the rule needs the focus
-        env.display.focus_output(a)
+        is_state(on, on, "pause_fullscreen_all off: the other output runs again")
+        # the focus leaves the window (to the empty output): the rule needs the focus
+        env.display.focus_output(other)
         st = is_state([False, False], [False, False], "the focus is on the other output")
         check(st.get("fullscreen") is False, "fullscreen: ... and no fullscreen window has the focus",
               st.get("fullscreen"))
         env.display.win_focus(win())
-        is_state([False, True], [False, True], "the focus is back on the fullscreen window")
+        is_state(on, on, "the focus is back on the fullscreen window")
     finally:
         p.terminate()
         try:
