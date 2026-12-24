@@ -105,7 +105,8 @@ char **walpe_sw_env_pairs (const char *vendor_json, int threads, gboolean keep_l
     GPtrArray *a = g_ptr_array_new ();
 #define PAIR(k, v) (g_ptr_array_add (a, g_strdup (k)), g_ptr_array_add (a, (v)))
     /* libglvnd: load Mesa's EGL and nothing else */
-    PAIR ("__EGL_VENDOR_LIBRARY_FILENAMES", g_strdup (vendor_json));
+    if (vendor_json)
+        PAIR ("__EGL_VENDOR_LIBRARY_FILENAMES", g_strdup (vendor_json));
     /* Mesa: no hardware driver, the LLVM rasteriser */
     PAIR ("LIBGL_ALWAYS_SOFTWARE", g_strdup ("1"));
     PAIR ("GALLIUM_DRIVER", g_strdup ("llvmpipe"));

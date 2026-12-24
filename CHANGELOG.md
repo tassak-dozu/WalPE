@@ -12,6 +12,8 @@ Release names are album titles by the band Boris, one per release.
   `-Dnative_tuning=<value>`. The search for private library directories that `build.sh` did after
   the first link went with it. This also ends a false failure on Alpine Linux, where a
   build that was fine was reported as broken.
+- **Render on CPU** works on systems without libglvnd, such as Alpine Linux. WalPE said there
+  that Mesa was not installed and went on rendering on the GPU.
 
 ## 0.15.4 "Akuma no Uta"
 

@@ -9163,10 +9163,9 @@ static void sw_setup (void)
         return;
     char *searched = NULL, *why = NULL;
     char *json = walpe_sw_find_mesa_vendor (NULL, &searched);
-    if (!json) {
-        why = g_strdup_printf ("Mesa's EGL vendor file (*mesa.json) is not in %s - is Mesa "
-                               "(media-libs/mesa) installed?", searched);
-    } else {
+    /* no such file: a system without libglvnd (Alpine), whose libEGL is Mesa itself, needs none.
+     * The test below says whether llvmpipe draws all the same */
+    {
         char **pairs = walpe_sw_env_pairs (json, Sw.threads, lp && *lp);
         char **envp = walpe_sw_environ (g_get_environ (), pairs);
         /* the child draws on the window system this daemon chose */
@@ -9186,7 +9185,7 @@ static void sw_setup (void)
                     g_setenv (pairs[i], pairs[i + 1], TRUE);
                 Sw.active = TRUE;
                 g_message ("software rendering: on - %s, %d rasteriser thread%s (vendor file %s)",
-                           r, Sw.threads, Sw.threads == 1 ? "" : "s", json);
+                           r, Sw.threads, Sw.threads == 1 ? "" : "s", json ? json : "none");
             } else if (errout && *errout) {
                 g_debug ("software rendering test, stderr: %s", errout);
             }
@@ -9197,6 +9196,11 @@ static void sw_setup (void)
         g_free (errout);
         g_strfreev (envp);
         g_strfreev (pairs);
+    }
+    if (why && !json) {
+        g_free (why);
+        why = g_strdup_printf ("Mesa's EGL vendor file (*mesa.json) is not in %s - is Mesa "
+                               "(media-libs/mesa) installed?", searched);
     }
     if (why) {
         Sw.note = why;
