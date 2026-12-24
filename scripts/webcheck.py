@@ -109,7 +109,7 @@ Exit code 0 = all passed, 1 = failures, 77 = skipped (sway or grim is not instal
 build has no Wayland backend, no web module or no private page host, or WebKit does not
 start here). WEBCHECK_PATIENCE=N multiplies every wait (a software renderer on a busy
 machine: 3 or more). --tmp DIR: work in DIR (must not exist; removed afterwards)."""
-import json, os, re, signal, subprocess, sys, time
+import json, os, re, shutil, signal, subprocess, sys, time
 
 sys.dont_write_bytecode = True   # no __pycache__ next to the scripts
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -562,6 +562,21 @@ def env_names(pid):
         return None
 
 
+def x_monitor_size(env):
+    """the size the X server gives its monitor, None on Wayland or without xrandr: Xvfb 26.1
+    says 1280x1024 whatever its -screen is, and GTK, so the page, believes it"""
+    if env.display.winsys != "x11" or not shutil.which("xrandr"):
+        return None
+    try:
+        said = subprocess.run(["xrandr", "--listmonitors"], env=dict(os.environ, DISPLAY=env.display.display),
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              timeout=20).stdout.decode(errors="replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = re.search(r" (\d+)/\d+x(\d+)/\d+\+0\+0", said)
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
 # -------------------------------------------------------------------- start
 def case_start(env, W):
     # GStreamer's plugin list of the page processes has a directory of WalPE's own (GST_REGISTRY,
@@ -600,7 +615,10 @@ def case_start(env, W):
     check(st.get("vis") == "visible", "start: the page is visible to itself", st.get("vis"))
     check((st.get("w"), st.get("h")) == (mon[1], mon[2]), "start: the page's viewport is the monitor's size",
           (st.get("w"), st.get("h"), mon[1:3]))
-    check((st.get("sw"), st.get("sh")) == (mon[1], mon[2]) and st.get("dpr") == 1,
+    said = x_monitor_size(env)
+    if said not in (None, (mon[1], mon[2])):
+        print("note start: this X server names its monitor %dx%d, not %dx%d" % (said + (mon[1], mon[2])))
+    check((st.get("sw"), st.get("sh")) == (said or (mon[1], mon[2])) and st.get("dpr") == 1,
           "start: window.screen is the monitor's size, one page pixel is one wallpaper pixel",
           (st.get("sw"), st.get("sh"), st.get("dpr")))
     ok, lk = shows_page(env, mon, TINT_RGB[TINT0])

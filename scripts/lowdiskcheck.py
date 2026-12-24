@@ -362,9 +362,12 @@ def main():
         if total < (FS_MB + 8) << 20 or total > (ROOM_MB - FLOOR_MB - 8) << 20:
             return say_skip("the clip's track is %.1f MiB of FLAC here: not between %d and %d, which the sizes "
                             "of this check are made for" % (total / (1 << 20), FS_MB + 8, ROOM_MB - FLOOR_MB - 8))
-        # the daemon's ffmpeg: the real one at 40 times the clip's pace (3 to 4 MiB of track a second)
+        # the daemon's ffmpeg: the real one at 40 times the clip's pace (3 to 4 MiB of track a second).
+        # Newer releases (seen with 8.1 and 9.1) fall to twice the pace, for the video stream that
+        # nothing reads, unless they may catch up faster
+        pace = "-readrate 40" + (" -readrate_catchup 1000" if b"-readrate_catchup" in full_help else "")
         bindir = os.path.join(env.tmp, "paced")
-        lc.put(os.path.join(bindir, "ffmpeg"), "#!/bin/sh\nexec '%s' -readrate 40 \"$@\"\n" % real)
+        lc.put(os.path.join(bindir, "ffmpeg"), "#!/bin/sh\nexec '%s' %s \"$@\"\n" % (real, pace))
         os.chmod(os.path.join(bindir, "ffmpeg"), 0o755)
         os.makedirs(cache, mode=0o700)
         err = mount_tmpfs(cache, FS_MB)
