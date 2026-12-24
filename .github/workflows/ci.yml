@@ -38,7 +38,7 @@ jobs:
           - { name: "Alpine", image: "alpine:latest" }
         include:
           - { tests: gnome, os: { name: "GNOME (Debian 13)", image: "debian:13" }, extra: "apt-get install -y --no-install-recommends gnome-shell gjs libglib2.0-bin" }
-          - { tests: kde, os: { name: "KDE Plasma (Arch Linux)", image: "archlinux:latest" }, extra: "pacman -S --noconfirm --needed plasma-workspace kwin" }
+          - { tests: kde, os: { name: "KDE Plasma (Arch Linux)", image: "archlinux:latest" }, extra: "pacman -S --noconfirm --needed plasma-desktop plasma-workspace kwin" }
     container:
       image: ${{ matrix.os.image }}
       # sway needs SYS_NICE, WebKit's sandbox and the full-disk test need namespaces of their own
