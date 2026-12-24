@@ -35,8 +35,7 @@ cd WalPE
 That opens the library window: pick a wallpaper and it starts playing. Nothing has to be
 installed.
 
-On Arch-based systems you can [build a package](docs/BUILDING.md#installing-on-arch-based-systems)
-instead. To have WalPE start when you log in, see
+To have WalPE start when you log in, see
 [Starting with the session](docs/USAGE.md#starting-with-the-session).
 
 ## Good to know
@@ -55,10 +54,6 @@ there ([known limitations](docs/LIMITATIONS.md)). If something breaks, please
 - [Development](docs/DEVELOPMENT.md) and the [changelog](CHANGELOG.md)
 
 Everything else is in [docs/](docs).
-
-## Licence
-
-BSD 3-Clause, see [LICENSE](LICENSE).
 
 ## Disclaimer
 
