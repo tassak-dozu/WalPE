@@ -247,6 +247,9 @@ first sound track kept as AAC; a file that already conforms is
 remuxed. `walpe-ctl open` on another format converts it once into `~/.cache/walpe/video`.
 ffmpeg runs as a child process with an argument vector (no shell).
 
+Fedora's own FFmpeg (`ffmpeg-free`) decodes H.264 with OpenH264, which does not read every
+H.264 file. If a video does not play there, install the full `ffmpeg` of RPM Fusion.
+
 A video inside a scene that is larger than the scene shows it - a 4K clip on a 1080p
 monitor - is decoded at its own size, four times the work of what is seen. With
 `video_scene_convert` (on by default) it is converted once, in the background at the lowest
